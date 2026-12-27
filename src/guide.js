@@ -62,6 +62,8 @@ export function guide() {
     // The last copy lives on its own sheet. Keep the original clues,
     // counters and automatic reveals independent of the new exposure.
     const canReview = double?.copies > 0 && (playing || phase === 'watched' || phase === 'collected')
+    album.hidden = !playing && !canReview
+    if (album.hidden) p.review = false
     if (double?.copies) {
       const photo = double.latest
       if (!photo.isConnected) {
@@ -74,7 +76,6 @@ export function guide() {
     }
     const fresh = canReview && double.exposed && double.copies > reviewed && hints.checked
     const repeat = double?.selected === 3 && double.ready && double.exposed && double.copies > 0
-    album.hidden = !playing && !canReview
     album.classList.toggle('unseen', fresh)
     album.setAttribute('aria-label', fresh ? '翻看圖卡和新相片' : '翻看圖卡')
     shoot.setAttribute('aria-label', repeat ? '重拍' : '互動')

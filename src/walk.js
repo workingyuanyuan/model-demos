@@ -15,6 +15,7 @@ export function walk(camera, blocks, sound, ground, puddle, tracks) {
   const tip = $('#tip'),
     pad = $('#pad'),
     jump = $('#jump'),
+    album = $('#album'),
     menu = $('details')
   let lookId,
     moveId,
@@ -70,7 +71,9 @@ export function walk(camera, blocks, sound, ground, puddle, tracks) {
     p.review = false
   }
   $('#shoot').onclick = interact
-  $('#album').onclick = () => {
+  album.onclick = () => {
+    // Keyboard shortcuts can programmatically click a hidden button.
+    if (album.hidden || p.locked) return
     p.review = !p.review
   }
   addEventListener('keydown', (e) => {
@@ -81,7 +84,7 @@ export function walk(camera, blocks, sound, ground, puddle, tracks) {
       return
     }
     if (e.code === 'KeyH' && !e.repeat) {
-      $('#album').click()
+      album.click()
       return
     }
     if (e.code === 'KeyE' && !e.repeat) interact()

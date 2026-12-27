@@ -82,6 +82,16 @@ try {
         }
       }
       const key = (type, code) => window.dispatchEvent(new KeyboardEvent(type, { code }))
+      function tryHiddenAlbum() {
+        showHint(p, story, studio.double)
+        const album = document.querySelector('#album')
+        if (!album.hidden) throw Error('Album available during a cut')
+        key('keydown', 'KeyH')
+        key('keyup', 'KeyH')
+        if (p.review) throw Error('Hidden album queued by keyboard')
+        album.click()
+        if (p.review) throw Error('Hidden album queued by click')
+      }
       function go(x, z) {
         const distance = () => Math.hypot(p.x - x, p.z - z)
         p.yaw = Math.atan2(p.x - x, p.z - z)
@@ -230,6 +240,7 @@ try {
         inspect(1.22, 0.34, 'invert', 2)
         inspect(1.57, 0.34, 'invert', 1)
         inspect(1.94, 0.34, 'unbound', 0)
+        tryHiddenAlbum()
         step(160)
         check('watched')
         if (!blocks.includes(story.gate) || story.taken.some(Boolean) || p.locked)
@@ -240,8 +251,11 @@ try {
         step(210)
         if (!story.cut || p.x > 7.7) throw Error('Not sealed')
         key('keyup', 'KeyW')
+        tryHiddenAlbum()
         step(558)
         check('collected')
+        // This run never developed a side-chapter contact print.
+        tryHiddenAlbum()
         if (p.x !== start.x || p.z !== start.z || p.locked) throw Error('No return')
       }
       if (!hud.hidden) throw Error('Photo overlays ending')
