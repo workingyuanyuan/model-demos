@@ -1,11 +1,9 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { canvasTexture } from './canvas'
-import { lots, darkrooms, inward } from './layout'
+import { lots, darkrooms, inward, floorHeight } from './layout'
 
 const matHeight = 0.062
-const floorHeight = (id) =>
-  ({ cafe: 0.025, photo: 0.045, westPrint: 0.044, eastPrint: 0.044, ninth: 0.058 })[id] || 0.04
 
 // Pigment and roughness share the same loop-pile pattern.
 function fibres() {

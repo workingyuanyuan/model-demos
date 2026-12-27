@@ -68,6 +68,33 @@ try {
     const stopped = steps.length
     p.pitch = -1.37
     frame('stopped')
+    // Eleven floors, three worktops and both walls behind the photo
+    // shelves share one atlas. Check the geometry after scene batching.
+    const mapped = new Map(),
+      tiles = new Set()
+    scene.traverse((o) => {
+      if (o.material?.aoMap?.name !== 'shop contacts') return
+      const uv = o.geometry.attributes.uv1
+      for (let j = 0; j < uv.count; j++) {
+        const x = uv.getX(j),
+          y = uv.getY(j)
+        if (x || y) tiles.add(Math.floor(x * 4) + 4 * Math.floor(y * 4))
+      }
+      mapped.set(o.material, o.material.aoMapIntensity)
+    })
+    if (tiles.size !== 16) throw Error('Missing receiver in the contact atlas: ' + [...tiles])
+    const readFloor = () => {
+      const gl = renderer.getContext()
+      const a = new Uint8Array(640 * 360 * 4)
+      gl.readPixels(0, 0, 640, 360, gl.RGBA, gl.UNSIGNED_BYTE, a)
+      return a
+    }
+    const shaded = readFloor()
+    for (const material of mapped.keys()) material.aoMapIntensity = 0
+    frame('bare')
+    const shade = difference(shaded, readFloor())
+    if (shade < 500) throw Error('No shadow under the cabinets: ' + shade)
+    for (const [material, strength] of mapped) material.aoMapIntensity = strength
     for (let i = 0; i < 160; i++) {
       p.yaw = (2 * Math.PI * i) / 160
       p.tick(0.025, (t += 0.025))
@@ -150,7 +177,7 @@ try {
     }
     frame('road-unlit')
     const lamps = difference(light, centre(), 1)
-    return { images, changed, delivery, lamps, contacts: marks.length }
+    return { images, changed, delivery, lamps, shade, contacts: marks.length }
   })
   // Drive the actual luminance pyramid with a grey card. Always read the
   // same neutral frame with zero elapsed time so direct light, scatter and
@@ -204,6 +231,7 @@ try {
   for (const [name, jpg] of Object.entries(result.images))
     writeFileSync('shots/rain-' + name + '.jpg', Buffer.from(jpg, 'base64'))
   assert.deepEqual(errors, [])
+  console.log('Contact atlas covered all sixteen surfaces. Floor samples:', result.shade)
   console.log('Van and headlamp samples', result.delivery, result.lamps)
   assert.ok(result.delivery > 100, 'Missing delivery at the counter')
   assert.ok(result.lamps > 40, 'No diffuse headlamp response on the road')

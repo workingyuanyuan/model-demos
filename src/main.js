@@ -1,3 +1,4 @@
+import { contactShadows } from './contact'
 import { neighborhood } from './neighborhood'
 import { dripLine } from './eaves'
 import { umbrellas } from './umbrellas'
@@ -66,18 +67,21 @@ async function run() {
   const windows = glazing(scene, low, solids)
   const mirrors = salonMirrors(scene, low)
   await stage(46, '整合街景模型')
+  const tracks = rainTracks(scene)
+  const contacts = contactShadows(scene, low)
   batch(scene)
   const enclosure = sight(scene, solids)
   const story = ninth(scene, block, sound)
   enclosure(story.stock, () => story.open === 0)
   blocks.push(story.gate)
   await stage(53, '計算日照與陰影')
-  const probes = await bake(scene, (fraction) => progress(56 + Math.floor(19 * fraction), '計算間接光照'))
+  const probes = await bake(scene, contacts, (fraction) =>
+    progress(56 + Math.floor(19 * fraction), '計算間接光照'),
+  )
   progress(75, '載入天空與表面紋理')
   const traffic = transit()
   scene.add(train, city.ferry, traffic.root, ...mirrors)
   const jar = { value: false }
-  const tracks = rainTracks(scene)
   const key = await light(scene, probes, low, jar)
   scene.add(key.target)
   const reflected = new T.WebGLRenderTarget(1, 1, {

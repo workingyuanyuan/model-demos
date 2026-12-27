@@ -10,6 +10,7 @@
     "test:touch": "node test-touch.mjs",
     "test:double": "node test-double.mjs",
     "test:acoustics": "node test-acoustics.mjs",
+    "test:light": "node test-light.mjs",
     "test:rain": "node test-rain.mjs",
     "test:visibility": "node test-visibility.mjs",
     "capture:encode": "node encode-capture.mjs",

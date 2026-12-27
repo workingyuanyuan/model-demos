@@ -30,6 +30,9 @@ export function roomAt(x, z) {
   )
 }
 
+export const floorHeight = (id) =>
+  ({ cafe: 0.025, photo: 0.045, westPrint: 0.044, eastPrint: 0.044, ninth: 0.058 })[id] || 0.04
+
 export function flooring(id) {
   return ['barber', 'laundry', 'ramen', 'produce', 'photo', 'eastPrint'].includes(id) ? 'tile' : 'wood'
 }

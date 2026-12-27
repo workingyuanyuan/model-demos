@@ -1,3 +1,5 @@
+import { contactAtlas } from './visibility-map.js'
+
 // Each volume has its own voxel scale. The original street retains its
 // 25 cm cells. Distant city blocks can share a lower-frequency sky field.
 function volume([MIN_X, MIN_Z, WIDTH, HEIGHT, DEPTH, VOXELS_PER_METER, SAMPLE_COUNT], notify) {
@@ -287,15 +289,17 @@ function volume([MIN_X, MIN_Z, WIDTH, HEIGHT, DEPTH, VOXELS_PER_METER, SAMPLE_CO
   }
 }
 
-self.onmessage = ({ data: { meshes, colors, shops } }) => {
+self.onmessage = ({ data: { meshes, colors, shops, contacts } }) => {
   const grids = [
     [-14, -30, 112, 48, 216, 4, 56],
     [-148, -52, 296, 16, 100, 1, 32],
     ...shops.map((x) => [x - 6, 22, 48, 24, 48, 4, 48]),
   ]
   const parts = grids.map((grid, i) =>
-    volume(grid, (f) => self.postMessage((i + f) / grids.length))(meshes, colors),
+    volume(grid, (f) => self.postMessage((i + f) / (grids.length + 1)))(meshes, colors),
   )
+  parts.unshift(contactAtlas(contacts))
+  self.postMessage(1)
   self.postMessage(
     parts,
     parts.map((p) => p.pixels.buffer),

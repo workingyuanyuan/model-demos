@@ -76,20 +76,23 @@ function collectGeometry(scene) {
   return { meshes, colors, transfers }
 }
 
-export async function bake(scene, onProgress) {
+export async function bake(scene, contacts, onProgress) {
   const { meshes, colors, transfers } = collectGeometry(scene)
   const worker = new BakeWorker()
 
   try {
-    const [street, city, ...interiors] = await new Promise((resolve, reject) => {
+    const [atlas, street, city, ...interiors] = await new Promise((resolve, reject) => {
       worker.onmessage = ({ data }) => {
         if (typeof data === 'number') onProgress(data)
         else resolve(data)
       }
       worker.onerror = ({ message }) => reject(new Error(message))
       worker.onmessageerror = () => reject(new Error('Could not read the baked lighting texture'))
-      worker.postMessage({ meshes, colors, shops: darkrooms.map((r) => r[1]) }, transfers)
+      const shops = darkrooms.map((r) => r[1])
+      worker.postMessage({ meshes, colors, contacts: contacts.job, shops }, transfers)
     })
+    contacts.texture.image.data = atlas.pixels
+    contacts.texture.needsUpdate = true
     function field({ pixels, width, height, depth }) {
       const texture = new THREE.Data3DTexture(pixels, width, height, depth)
       texture.format = THREE.RGBAFormat
