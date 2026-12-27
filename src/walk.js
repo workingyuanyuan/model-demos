@@ -26,6 +26,8 @@ export function walk(camera, blocks, sound, ground, puddle, tracks) {
     jumpBuffer = 0,
     verticalSpeed = 0,
     landingDip = 0,
+    lastYaw = p.yaw,
+    roll = 0,
     moving = 0,
     stride = 0,
     active = false
@@ -214,6 +216,9 @@ export function walk(camera, blocks, sound, ground, puddle, tracks) {
     }
     const room = roomAt(p.x, p.z)
     const inside = room ? MathUtils.smoothstep(inward(room, p.x, p.z), -0.35, 1.35) : 0
+    const front =
+      room && (typeof room[3] === 'number' ? -Math.cos(p.yaw) : Math.sign(room[1]) * Math.sin(p.yaw))
+    p.portalView = room ? MathUtils.smoothstep(front * Math.cos(p.pitch), 0.04, 0.95) : 0
     if (landed || Math.floor(stride / Math.PI) > Math.floor(old / Math.PI)) {
       const type = room && inside > 0.3 ? flooring(room[0]) : puddle(p.x, p.z) ? 'splash' : 'wet'
       if (type === 'splash') ground.splash(p.x, p.z)
@@ -225,6 +230,9 @@ export function walk(camera, blocks, sound, ground, puddle, tracks) {
     const amount = $('#motion').value * 0.015,
       sw = Math.sin(stride) * moving * amount
     const bob = (Math.sin(2 * stride - 0.65) * 0.034 + Math.cos(stride) * 0.006) * moving * amount
+    const turn = MathUtils.clamp((p.yaw - lastYaw) / Math.max(0.015, dt), -2, 2)
+    roll = MathUtils.damp(roll, turn * 0.012, 7, dt)
+    lastYaw = p.yaw
     camera.position.set(
       p.x + 0.038 * sw * Math.cos(p.yaw),
       eyeHeight + p.y + bob + amount * (0.007 * Math.sin(2.3 * t) - landingDip),
@@ -233,7 +241,7 @@ export function walk(camera, blocks, sound, ground, puddle, tracks) {
     camera.rotation.set(
       p.pitch + bob * 0.32 + 0.0025 * amount * Math.cos(2 * t),
       p.yaw + sw * 0.008,
-      -sw * 0.016,
+      -sw * 0.016 + amount * roll,
       'YXZ',
     )
     sound.update(dt, p.x, eyeHeight + p.y, p.z, p.yaw, inside, room)

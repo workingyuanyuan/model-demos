@@ -13,6 +13,9 @@ const { browser, page, errors } = await openPage({
 })
 try {
   page.on('pageerror', console.error)
+  page.on('console', (m) => {
+    if (m.type() === 'error') console.error(m.text().slice(0, 400))
+  })
   await page.addInitScript(() => {
     const schedule = window.requestAnimationFrame
     window.requestAnimationFrame = (callback) => {
@@ -29,7 +32,7 @@ try {
     window.now = performance.now()
     const { renderer } = studio
     renderer.info.autoReset = false
-    window.advance = (dt, pose) => {
+    window.advance = (dt, pose, render = true) => {
       const { player, camera } = studio
       if (pose) {
         const [x, z, yaw, pitch] = pose
@@ -37,7 +40,12 @@ try {
       }
       renderer.info.reset()
       const t = performance.now()
+      // In survey mode only, skip rasterisation between inspection frames.
+      const draw = renderer.render
+      if (!render) renderer.render = () => {}
       nextFrame((window.now += dt))
+      renderer.render = draw
+      if (!render) return {}
       // Include the GPU fence, exclude JPEG compression and file I/O.
       const gl = renderer.getContext()
       gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4))
@@ -72,6 +80,110 @@ try {
     ]
     for (let i = 0; i < 3; i++) {
       for (const [id, ...pose] of route) await frame(id + i, pose)
+    }
+  }
+  if (mode === 'tour' || mode === 'survey') {
+    const fps = Number(process.env.FPS || 15)
+    const count = Math.round(fps * 15.6)
+    // The only spawn override. Move using normal keyboard events thereafter.
+    await page.evaluate(
+      async ([fps, count]) => {
+        const { player: p, sound } = studio
+        Object.assign(p, { x: 17.52, z: 32.35, yaw: -0.9, pitch: 0.03 })
+        const on = new Set()
+        const key = (code, press) => {
+          if (press === on.has(code)) return
+          if (press) on.add(code)
+          else on.delete(code)
+          window.dispatchEvent(new KeyboardEvent(press ? 'keydown' : 'keyup', { code }))
+        }
+        const ease = (t, a, b) => {
+          const x = Math.max(0, Math.min(1, (t - a) / (b - a)))
+          return x * x * (3 - 2 * x)
+        }
+        window.input = (i) => {
+          const t = i / fps
+          key('KeyD', t >= 2.94 && p.x < 20.9 && t < 5.8)
+          key(
+            'KeyW',
+            (t >= 5.55 && t < 8 && p.z > 29.69) ||
+              (t >= 8.27 && t < 9.94 && p.z > 28.47) ||
+              (t >= 12.32 && p.z < 33.26),
+          )
+          p.yaw =
+            -0.9 + 0.9 * ease(t, 0.2, 3.12) + Math.PI * ease(t, 9.92, 11.95) + 0.75 * ease(t, 14.12, 15.6)
+          p.pitch =
+            0.105 -
+            0.222 * ease(t, 0.65, 2.95) -
+            1.263 * ease(t, 5.52, 7.33) +
+            1.316 * ease(t, 8.15, 9.53) +
+            0.024 * ease(t, 10.3, 11.9) -
+            0.15 * ease(t, 12.6, 14.6)
+        }
+        // Keep Web Audio on the same sample clock as the game even on a host
+        // where a single software WebGL frame takes longer than the chosen dt.
+        const rate = 48000
+        await sound.ctx.close()
+        const mix = new OfflineAudioContext(2, Math.ceil((count * rate) / fps), rate)
+        sound.loops.clear()
+        sound.bus = null
+        sound.setup(mix)
+        for (const [id, buffer] of sound.buffers) sound.beginLoops(id, buffer)
+        // Offline contexts pause at quantum boundaries for input. Audio logic
+        // normally runs only in a live, resumed context.
+        Object.defineProperty(mix, 'state', { get: () => 'running' })
+        const wait = mix.suspend(0)
+        const result = mix.startRendering()
+        await wait
+        window.audioStep = async (i) => {
+          if (i < count - 1) {
+            const next = mix.suspend((i + 1) / fps)
+            await mix.resume()
+            await next
+          } else {
+            await mix.resume()
+            const buffer = await result
+            const l = buffer.getChannelData(0),
+              r = buffer.getChannelData(1)
+            const samples = new Int16Array(buffer.length * 2)
+            for (let j = 0; j < buffer.length; j++) {
+              samples[2 * j] = Math.max(-1, Math.min(1, l[j])) * 32767
+              samples[2 * j + 1] = Math.max(-1, Math.min(1, r[j])) * 32767
+            }
+            const bytes = new Uint8Array(samples.buffer)
+            let data = ''
+            for (let i = 0; i < bytes.length; i += 16384)
+              data += String.fromCharCode(...bytes.subarray(i, i + 16384))
+            return btoa(data)
+          }
+        }
+      },
+      [fps, count],
+    )
+    for (let i = 0; i < count; i++) {
+      const render = mode === 'tour' || i % Math.round(fps * 0.6) === 0
+      const { audio, ...sample } = await page.evaluate(
+        async ([i, dt, render]) => {
+          input(i)
+          const sample = advance(dt, null, render)
+          return { ...sample, audio: await audioStep(i) }
+        },
+        [i, 1000 / fps, render],
+      )
+      if (audio) writeFileSync(out + '/sound.s16', Buffer.from(audio, 'base64'))
+      if (!render) continue
+      const { image, ...data } = sample
+      const name = String(results.length).padStart(4, '0')
+      results.push({ name, ...data })
+      writeFileSync(out + '/' + name + '.jpg', Buffer.from(image, 'base64'))
+      console.log(
+        name,
+        i,
+        Math.round(data.ms),
+        data.calls,
+        data.triangles,
+        data.at.map((v) => v.toFixed(2)).join(','),
+      )
     }
   }
   writeFileSync(out + '/metrics.json', JSON.stringify({ width, results }, null, 2))

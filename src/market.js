@@ -600,6 +600,7 @@ export function produce(scene, block) {
 
 export function books(scene, block) {
   const {
+    mesh,
     rand,
     mat,
     ink,
@@ -902,7 +903,8 @@ export function books(scene, block) {
     for (const x of [-1.147, 0, 1.147]) box(wood, x, 1.47, 0.513, 0.052, 1.871, 0.067, a)
     box(wood, 0, 2.016, 0.512, 2.29, 0.062, 0.068, a)
     for (let i = -4; i <= 4; i++) box(wood, i * 0.239, 2.223, 0.514, 0.019, 0.352, 0.041, a)
-    box(glass, 0, 1.453, 0.51, 2.28, 1.815, 0.007, a)
+    glass.userData.glazing = true
+    mesh(plane, glass, 0, 1.453, 0.51, 2.28, 1.815, 1, a)
     box(metal, 0, 1.992, 0.419, 1.903, 0.064, 0.112, a)
     cyl(lamp, 0, 1.954, 0.413, 0.016, 1.79, a).rotation.z = pi / 2
     cover(s > 0 ? 14 : 10, s * 0.558, 1.517, 0.384, 0.564, 0.814, 1, a)

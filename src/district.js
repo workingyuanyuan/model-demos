@@ -532,7 +532,7 @@ export function district({
   }
   // The crossings terminate at the boarding pavement.
   for (const s of [-1, 1]) {
-    for (let j = 0; j < 10; j++) box(s * 16, 0.009, 23.85 + j * 0.717, 3.1, 0.012, 0.43, white)
+    for (let j = 0; j < 10; j++) box(s * 15.54, 0.009, 23.85 + j * 0.717, 3.1, 0.012, 0.43, white)
     for (let j = 0; j < 6; j++) box(s * (j * 5 + 2), 0.009, 27.4, 2.7, 0.012, 0.105, cream)
   }
   for (const [x, z] of [

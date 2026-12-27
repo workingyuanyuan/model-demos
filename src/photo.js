@@ -90,6 +90,11 @@ export async function photoShop({ scene, block }) {
       return paint(map, 0.17)
     }),
   )
+  const notes = [
+    card('#d6c8a8', '#183d41', '修理受付', 'CAMERA REPAIR'),
+    card('#adbdb2', '#1b3935', '同時プリント', 'L サイズ  39 円'),
+    card('#ebe1cd', '#992e21', '本日特価', '中古カメラ・レンズ'),
+  ]
   const sign = paint(
     canvasTexture(2048, 240, (g) => {
       g.fillStyle = '#133d45'
@@ -175,7 +180,8 @@ export async function photoShop({ scene, block }) {
       const x = s * (1.43 + 0.74 * i)
       box(ivory, x, 1.752, -0.522, 0.55, 0.354, 0.026)
       panel(photos[(i + (s > 0 ? 1 : 0)) % 3], x, 1.756, -0.508, 0.526, 0.321)
-      panel(photos[i], x, 1.756, -0.536, 0.526, 0.321, Math.PI)
+      panel(s > 0 ? notes[i] : photos[i], x, 1.756, -0.536, 0.526, 0.321, Math.PI)
+      for (const j of [-1, 1]) box(dark, x + j * 0.169, 1.573, -0.512, 0.021, 0.026, 0.121)
     }
     // Low bookcases with the backs of the shop windows as headers.
     solid(oak, s * 3.12, 0.372, -3.03, 0.545, 0.65, 3.59)
@@ -211,7 +217,7 @@ export async function photoShop({ scene, block }) {
     box(oak, s * 1.77, 1.61, -5.49, 2.62, 2.77, 0.044)
     for (let k = 0; k < 3; k++) {
       box(ivory, s * 1.996, 0.84 + k * 0.68, -5.427, 1.52, 0.612, 0.058)
-      panel(photos[k], s * 1.996, 0.84 + k * 0.68, -5.395, 1.46, 0.555)
+      panel(s > 0 ? notes[k] : photos[2 - k], s * 1.996, 0.84 + k * 0.68, -5.395, 1.46, 0.555)
     }
   }
   // Perforated ceiling joints, threshold and twin tracks.
@@ -220,8 +226,8 @@ export async function photoShop({ scene, block }) {
   for (const z of [0.02, 0.071]) box(steel, 0, 0.044, z, 1.65, 0.014, 0.035)
   panel(plate, -1.424, 2.103, 0.045, 0.56, 0.215)
   for (const x of [-1.65, -1.2]) box(black, x, 2.26, 0.045, 0.007, 0.267, 0.008)
-  box(black, 0, 2.74, -5.397, 2.92, 0.765, 0.09)
-  panel(back, 0, 2.74, -5.347, 2.88, 0.732)
+  box(black, 0, 2.79, -5.397, 2.92, 0.765, 0.09)
+  panel(card('#163e3b', '#edddbf', 'フィルム現像', '', 0.34), 0, 2.79, -5.347, 2.88, 0.732)
   // Glass-fronted repair desk. Leave the middle free for the contact printer.
   solid(oak, 0, 0.484, -3.733, 4.27, 0.878, 0.747)
   box(dark, 0, 0.916, -3.733, 4.35, 0.048, 0.799)
@@ -238,10 +244,17 @@ export async function photoShop({ scene, block }) {
       panel(film, x, 1.024, -3.704, 0.072, 0.047)
     }
   }
+  // A film advance lever, seam around the rear door and a little
+  // exposure table are visible when facing back toward the stop.
+  const speeds = card('#1c2021', '#ded5bd', '125   250   500', 'F  4   5.6   8   11')
   const logo = card('#0b0e0e', '#ece5d1', '雨 音', 'A M - 7')
   function camera(x, y, z, i) {
     const shell = i % 3 === 1 ? black : steel
     box(leather, x, y + 0.067, z, 0.202, 0.119, 0.097)
+    box(black, x, y + 0.065, z - 0.05, 0.174, 0.078, 0.006)
+    panel(speeds, x, y + 0.069, z - 0.054, 0.088, 0.035, Math.PI)
+    box(dark, x - 0.045, y + 0.161, z - 0.022, 0.067, 0.009, 0.017).rotation.y = 0.19
+    box(black, x, y + 0.137, z - 0.049, 0.041, 0.027, 0.018)
     box(shell, x, y + 0.122, z, 0.21, 0.04, 0.104)
     box(dark, x, y + 0.018, z, 0.205, 0.018, 0.105)
     box(shell, x, y + 0.149, z, 0.086, 0.033, 0.074)
@@ -265,7 +278,10 @@ export async function photoShop({ scene, block }) {
   }
   for (let j = 0; j < 2; j++)
     for (let i = 0; i < 5; i++) {
-      camera(-3.166 + i * 0.452, 0.79 + 0.376 * j, -0.516, j * 2 + i)
+      if (i === 2 && !j) {
+        box(black, -2.25, 0.873, -0.49, 0.29, 0.16, 0.153)
+        panel(notes[2], -2.25, 0.881, -0.41, 0.278, 0.109)
+      } else camera(-3.166 + i * 0.452, 0.79 + 0.376 * j, -0.516, j * 2 + i)
       if (j) camera(1.164 + i * 0.448, 1.166, -0.533, 4 - i)
       else
         for (let k = 0; k < 3; k++)

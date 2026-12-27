@@ -334,6 +334,7 @@ export function records(scene, block, animations = []) {
     for (let j = 0; j < 4; j++) box(black, (0.97 + 0.9 * j) * s, 1.48, -0.09, 0.055, 2.84, 0.11)
     for (const y of [0.58, 2.36, 2.63]) box(gold, s * 2.34, y, -0.1, 2.74, 0.062, 0.14)
     const glass = m(0x94c3db, { transparent: true, opacity: 0.12, depthWrite: false, roughness: 0.11 })
+    glass.userData.glazing = true
     mesh(plane, glass, 2.35 * s, 1.6, -0.1, 2.71, 2, 1).castShadow = false
     solid(oak, s * 2.34, 0.5, -0.55, 2.58, 0.91, 0.57)
     for (let j = 0; j < 6; j++) {

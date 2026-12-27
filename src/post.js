@@ -89,7 +89,7 @@ export function post(renderer, target, key) {
   const resolve = pass(`
     vec3 tone(vec3 x){return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
     void main(){
-      vec2 p=v-.5;float r=dot(p,p);vec2 uv=clamp(.5+p*(.944+.212*r),.001,.999);
+      vec2 p=v-.5;float r=dot(p,p);vec2 uv=.5+p*(.942+.114*r);
       float d=z(uv);
       vec3 color=texture2D(frame,uv).rgb;
       color.r=texture2D(frame,uv+p*r*.002).r;
@@ -109,10 +109,14 @@ export function post(renderer, target, key) {
       if(archive) f=vec3(0.,1.,0.);
       vec3 b=vec3(0.);
       for(int i=1;i<=5;i++)b+=textureLod(blur,uv,float(i)).rgb;
-      color+=b*.046+f.r*vec3(1.,.46,.14)+f.b*vec3(1.34,.82,.4);
+      color+=b*vec3(.048,.041,.038)+f.r*vec3(1.,.46,.14)+f.b*vec3(1.34,.82,.4);
       color*=exposure*(1.08-.95*r);
       vec3 s=tone(max(color,vec3(0.)));
-      s=mix(s,vec3(dot(s,vec3(.2126,.7152,.0722))),.066);
+      float Y=dot(s,vec3(.2126,.7152,.0722));
+      s=mix(s,vec3(Y),.082+.085*smoothstep(.7,1.,Y));
+      // Sensor floor and fixed pattern noise. No animated grain on still views.
+      float noise=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))))-.5;
+      s=max(s+.003+noise*(.004+.009*Y),vec3(0.));
       if(hdr)s+=5.*(1.-exp(-max(color-.68,0.)*.16));
       gl_FragColor=vec4(hdr?sqrt(s/6.):pow(s,vec3(.45455)),1.);
     }`)

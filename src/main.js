@@ -1,3 +1,4 @@
+import { neighborhood } from './neighborhood'
 import { walls, sight } from './sight'
 import { rainTracks } from './tracks'
 import { photoShop } from './photo'
@@ -54,13 +55,14 @@ async function run() {
   await stage(39, '布置夜市與河岸')
   west(tools)
   trim(tools)
+  neighborhood(tools)
   await photoShop(tools)
   const windows = glazing(scene, low)
   const mirrors = salonMirrors(scene, low)
   await stage(46, '整合街景模型')
-  const solids=walls(scene)
+  const solids = walls(scene)
   batch(scene)
-  sight(scene,solids)
+  sight(scene, solids)
   const story = ninth(scene, block, sound)
   blocks.push(story.gate)
   await stage(53, '計算日照與陰影')
@@ -122,7 +124,7 @@ async function run() {
     time = 0,
     adapt = 1
   renderer.shadowMap.needsUpdate = true
-  let trainWasVisible = false
+  let trainCast = false
   const draw = (now) => {
     const dt = Math.min(0.1, (now - last) * 0.001)
     last = now
@@ -142,12 +144,19 @@ async function run() {
       renderer.shadowMap.needsUpdate = true
     }
     sound.followBus(traffic.bus.position)
-    adapt = T.MathUtils.damp(adapt, 1 + inside * 0.94, 1.8, dt)
+    // Meter the doorway in view. The sensor recovers highlights more
+    // quickly than it gains sensitivity in the darker shelving aisles.
+    const facing = player.portalView
+    const targetEV = 1 + inside * (0.87 - 0.72 * facing)
+    adapt = T.MathUtils.damp(adapt, targetEV, targetEV < adapt ? 3.7 : 1.62, dt)
     const trainTime = (sound.elapsed % 72) - 10
     train.visible = trainTime >= 0 && trainTime < 15
     train.position.x = trainCenter(sound.elapsed) - 41
-    if (train.visible || trainWasVisible || story.changed) renderer.shadowMap.needsUpdate = true
-    trainWasVisible = train.visible
+    // Keep the last cast frame for clearing. An off-map train cannot
+    // change this 62 m shadow tile (49 m half-train plus skew and margin).
+    const casts = train.visible && Math.abs(trainCenter(sound.elapsed) - key.target.position.x) < 86
+    if (casts || trainCast || story.changed) renderer.shadowMap.needsUpdate = true
+    trainCast = casts
     camera.updateMatrixWorld()
     if (story.cut) {
       renderer.setRenderTarget(target)

@@ -67,7 +67,7 @@ export function rainTracks(scene) {
     const [, x, z, w] = room,
       south = typeof w === 'number'
     const m = new T.MeshStandardMaterial({
-      color: [0xc5bbaa, 0x909594, 0xb77c63, 0x798f94][i % 4],
+      color: [0xe1dccd, 0x909594, 0xb77c63, 0x798f94][i % 4],
       map,
       roughness: 0.92,
       bumpMap: map,
@@ -115,7 +115,7 @@ export function rainTracks(scene) {
       left = 1 - left
       const s = left ? 1 : -1
       if (!room || inward(room, x, z) < 0.08) {
-        water[left] = wet ? 1 : 0.79
+        water[left] = wet ? 1 : 0.93
         return false
       }
       const south = typeof room[3] === 'number'
