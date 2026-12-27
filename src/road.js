@@ -323,8 +323,10 @@ export async function road(scene, target, ferry, probes, drains) {
     splash(x, z) {
       foot.value.set(x, z, time.value)
     },
-    reflect(renderer, camera, t) {
+    reflect(renderer, camera, t, visible = true) {
       time.value = t
+      ground.visible = visible
+      if (!visible) return
       mirror.copy(camera)
       mirror.position.y *= -1
       mirror.up.set(0, 1, 0).applyQuaternion(camera.quaternion)

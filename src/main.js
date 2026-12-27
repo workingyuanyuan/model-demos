@@ -127,6 +127,8 @@ async function run() {
   resize()
   const player = walk(camera, blocks, sound, ground, puddle, tracks)
   const showHint = guide()
+  const frustum = new T.Frustum()
+  const projection = new T.Matrix4()
   let last = performance.now(),
     time = 0,
     adapt = 1
@@ -173,8 +175,19 @@ async function run() {
     } else {
       camera.layers.disable(2)
       camera.layers.disable(3)
-      ground.reflect(renderer, camera, time)
-      windows(renderer, camera)
+      const room = solids.interior(camera)
+      // A solid shop floor hides the street reflector behind the player.
+      // Shadow updates still need a full pass, even when looking inward.
+      const outside =
+        !room ||
+        renderer.shadowMap.needsUpdate ||
+        frustum
+          .setFromProjectionMatrix(
+            projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+          )
+          .intersectsBox(room.opening)
+      ground.reflect(renderer, camera, time, outside)
+      if (outside) windows(renderer, camera, room)
       if (Math.abs(player.z - 15.5) < 4.3 && player.x < -3.4 && player.x > -12.3) camera.layers.enable(2)
       renderer.setRenderTarget(target)
       renderer.render(scene, camera)

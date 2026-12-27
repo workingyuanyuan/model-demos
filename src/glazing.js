@@ -168,7 +168,7 @@ export function glazing(scene, low, occlusion) {
   const frustum = new T.Frustum(),
     matrix = new T.Matrix4(),
     dir = new T.Vector3()
-  return (renderer, camera) => {
+  return (renderer, camera, room) => {
     frustum.setFromProjectionMatrix(
       matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
     )
@@ -195,6 +195,8 @@ export function glazing(scene, low, occlusion) {
     for (const [i, g] of visible.slice(0, mirrors.length).entries()) {
       const mirror = mirrors[i]
       mirror.camera.userData.glazing = true
+      const inside = room && g.bounds.some(({ box, visible }) => visible && room.opening.intersectsBox(box))
+      mirror.camera.userData.reflectionBounds = inside ? room.walls : null
       mirror.position.copy(g.point)
       mirror.quaternion.setFromUnitVectors(forward, dir.copy(g.normal).multiplyScalar(g.side))
       mirror.updateMatrixWorld()

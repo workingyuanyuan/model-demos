@@ -1,4 +1,28 @@
 import * as T from 'three'
+import { darkrooms, lots } from './layout'
+
+// Only shells with a continuous floor, roof, two sides and back qualify.
+// The corner cafe has two glazed elevations and the barber has a moving
+// second view, so neither can use the single-opening assumption.
+const shopShells = [
+  ...darkrooms,
+  ...lots.filter(([name]) => name === 'records' || name === 'ramen' || name === 'laundry'),
+].map(([, x, z, width, depth]) => {
+  const south = typeof width === 'number'
+  const span = south ? width : 7.5
+  const length = south ? depth : 7
+  const center = new T.Vector3(x, 1.7, z)
+  const size = (d) => (south ? new T.Vector3(span, 3.6, d) : new T.Vector3(d, 3.6, span))
+  const opening = new T.Box3().setFromCenterAndSize(center, size(0.45))
+  if (south) center.z -= length / 2
+  else center.x += (Math.sign(x) * length) / 2
+  const walls = new T.Box3().setFromCenterAndSize(center, size(length))
+  return { opening, walls, interior: walls.clone().expandByScalar(-0.24) }
+})
+
+function interior(camera) {
+  return shopShells.find((room) => room.interior.containsPoint(camera.position))
+}
 
 // Extract the large, continuous faces of opaque axis-aligned boxes before
 // batching. Leave animated parts, panes, signs and trees out of the occluders.
@@ -55,7 +79,9 @@ function makeOccluders(planes) {
       const { i, j, k, low, high } = face
       const side = eye[i] < low[i] ? 1 : -1
       const distance = side === 1 ? low[i] - eye[i] : eye[i] - high[i]
-      if (distance < near || distance > 36) continue
+      // On the long avenue, buildings across the next intersection
+      // screen entire furnished shops beyond the first few lots.
+      if (distance < near || distance > 80) continue
       if (clip) {
         const n = clip.normal
         corner.set(n.x > 0 ? low[0] : high[0], n.y > 0 ? low[1] : high[1], n.z > 0 ? low[2] : high[2])
@@ -97,7 +123,7 @@ function makeOccluders(planes) {
     }
     return false
   }
-  return { prepare, hidden }
+  return { prepare, hidden, interior }
 }
 
 export function sight(scene, occlusion) {
@@ -140,9 +166,12 @@ export function sight(scene, occlusion) {
     }
     frustum.setFromProjectionMatrix(matrix)
     occlusion.prepare(camera, camera.userData.glazing && frustum.planes[5])
+    // A ray reflected from the room side of a front window must end
+    // inside its shell. This bound applies only to that secondary view.
+    const bounds = camera.userData.reflectionBounds
     for (const { o, box, lo, hi } of staticParts) {
       if (!o.visible || !camera.layers.test(o.layers)) continue
-      if (!frustum.intersectsBox(box) || occlusion.hidden(lo, hi)) {
+      if ((bounds && !bounds.intersectsBox(box)) || !frustum.intersectsBox(box) || occlusion.hidden(lo, hi)) {
         o.visible = false
         skipped.push(o)
       }
