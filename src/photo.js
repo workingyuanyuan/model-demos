@@ -222,7 +222,7 @@ export async function photoShop({ scene, block }) {
       const x = s * (1.43 + 0.74 * i)
       box(ivory, x, 1.752, -0.522, 0.55, 0.354, 0.026)
       panel(photos[(i + (s > 0 ? 1 : 0)) % 3], x, 1.756, -0.508, 0.526, 0.321)
-      panel(s > 0 ? notes[i] : photos[i], x, 1.756, -0.536, 0.526, 0.321, Math.PI)
+      if (s < 0 || i > 0) panel(s > 0 ? notes[i] : photos[i], x, 1.756, -0.536, 0.526, 0.321, Math.PI)
       for (const j of [-1, 1]) box(dark, x + j * 0.169, 1.573, -0.512, 0.021, 0.026, 0.121)
     }
     // Low bookcases with the backs of the shop windows as headers.

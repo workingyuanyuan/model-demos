@@ -11,6 +11,8 @@ export function doubleExposure(tools, sound) {
   const state = {
     positions: [-2, 1, 2],
     aimed: false,
+    selected: -1,
+    side: 0,
     progress: 0,
     ready: false,
     exposed: false,
@@ -108,6 +110,8 @@ export function doubleExposure(tools, sound) {
     }
     if (aimedAt !== target) state.progress = 0
     aimedAt = target
+    state.selected = target
+    state.side = side
     state.aimed = target >= 0
     state.progress = state.aimed ? Math.min(1, state.progress + dt * 4) : 0
     if (!state.aimed || !p.interact) return

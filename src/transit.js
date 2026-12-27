@@ -119,9 +119,12 @@ export function transit() {
           add(new T.CylinderGeometry(r, r, d, 28), c, 0, 0, s * (b + offset), mat, 0, pi / 2)
         rim(0x151516, radius, 0.21, -0.068, matte)
         rim(0x272423, radius * 0.89, 0.025, 0.03, matte)
-        rim(silver, radius * 0.65, 0.04, 0.043)
+        // Aluminium collects brake dust. The hub and rim no longer read
+        // like two luminous discs level with a display shelf in reflection.
+        const alloy = bus ? 0x767b7a : silver
+        rim(alloy, radius * 0.65, 0.04, 0.043)
         rim(black, radius * 0.54, 0.03, 0.053)
-        rim(silver, radius * 0.28, 0.045, 0.071)
+        rim(alloy, radius * 0.28, 0.045, 0.071)
         for (let j = 0; j < 9; j++) {
           const a = (2 * pi * j) / 9
           add(
@@ -135,7 +138,7 @@ export function transit() {
             pi / 2,
           )
           box(
-            silver,
+            alloy,
             Math.cos(a) * radius * 0.38,
             Math.sin(a) * radius * 0.38,
             s * (b + 0.074),

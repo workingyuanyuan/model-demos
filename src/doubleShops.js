@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { canvasTexture } from './canvas'
 import { darkrooms } from './layout'
-import { directions, type, inks, shops, marks } from './doublePrint'
+import { directions, type, inks, shops, marks, stamp } from './doublePrint'
 
 const rooms = [...darkrooms].sort((a, b) => a[1] - b[1])
 export const stations = rooms.map(([, x]) => x)
@@ -78,7 +78,9 @@ export function workshops(tools, print) {
     const knobs = []
     for (const sign of [-1, 1]) {
       const u = x + sign * 0.586
-      knobs.push(wheel(u, 1.335, z + 0.21, 0.104, silver))
+      const rim = mat(0x463a24, { emissive: 0xffce67, emissiveIntensity: 0 })
+      disc(u, 1.335, z + 0.202, 0.116, 0.01, rim)
+      knobs.push({ rotor: wheel(u, 1.335, z + 0.21, 0.104, silver), rim, sign })
       panel(u, 1.53, z + 0.196, 0.134, 0.126, dial[sign > 0 ? 1 : 0])
       for (let j = 0; j < 6; j++) box(u, 1.085 + j * 0.016, z + 0.195, 0.144, 0.009, 0.008, ink)
       for (const t of [-1, 1]) disc(u + sign * 0.074, 1.37 + 0.298 * t, z + 0.197, 0.012, 0.009, silver)
@@ -332,12 +334,54 @@ export function workshops(tools, print) {
   }
 
   stations.forEach(deck)
-  // The way out points back to the two remote printers.
+  // From the counters east is on the player's left. The diagram by the
+  // record shop faces the opposite way. Put a small reverse directory at
+  // eye height beside each exit so nothing hangs in the walking clearance.
   for (const [i, x] of stations.entries()) {
-    const centre = i === 1
-    const y = centre ? 2.854 : 2.672
-    const z = front - (centre ? 0.235 : 0.158)
-    panel(x, y, z, 1.515, 0.573, route(i), pi)
+    const paths = stations.map((u, j) => ({ u, j })).filter((entry) => entry.j !== i)
+    paths.sort((a, b) => b.u - a.u)
+    paths.push({ u: 0, j: 3 })
+    const sign = board(960, 480, (g) => {
+      g.fillStyle = '#e2d2af'
+      g.fillRect(0, 0, 960, 480)
+      for (const [k, { u, j }] of paths.entries()) {
+        const y = k * 160 + 80
+        g.fillStyle = '#17383c'
+        g.fillRect(7, y - 73, 153, 146)
+        type(g, u > x ? '←' : '→', 83, y, 129, '#fff5d7', 139)
+        if (j !== 3) stamp(g, j, 251, y, 57)
+        else {
+          g.fillStyle = '#20373c'
+          g.beginPath()
+          g.arc(251, y, 51, 0, 2 * pi)
+          g.fill()
+          g.fillStyle = '#da9545'
+          g.beginPath()
+          g.arc(251, y, 19, 0, 2 * pi)
+          g.fill()
+        }
+        type(g, j === 3 ? 'レコード前' : shops[j], 506, y, 79, '#163336', 369)
+        const range = Math.abs(u - x) + ' m'
+        if (j === 3) {
+          type(g, '交差点まで', 826, y - 37, 39, '#563b29', 194)
+          type(g, range, 826, y + 23, 70, '#3c291f', 212)
+        } else type(g, range, 826, y, 80, '#3c291f', 225)
+        g.fillStyle = '#786d54'
+        g.fillRect(164, y + 77, 789, 3)
+      }
+    })
+    const u = x + 1.212,
+      z = front - 0.771
+    const y = i === 1 ? 1.748 : 1.473
+    box(u, y, z, 0.694, 0.366, 0.027, ink)
+    panel(u, y, z - 0.017, 0.669, 0.338, sign, pi)
+    for (const s of [-1, 1]) {
+      if (i === 1) box(u + s * 0.116, y, z + 0.109, 0.022, 0.238, 0.213, steel)
+      else {
+        const top = y + 0.182
+        box(u + s * 0.287, (2.985 + top) / 2, z, 0.009, 2.985 - top, 0.01, steel)
+      }
+    }
   }
   const streetPlate = route(-1)
   // A-frame exhibition easel in the opening view. The print emerges below
@@ -429,9 +473,7 @@ export function workshops(tools, print) {
       const trail = board(512, 256, (g) => {
         g.fillStyle = '#f4e6c9'
         g.fillRect(0, 0, 512, 256)
-        g.fillStyle = inks[i]
-        g.fillRect(0, 0, 116, 118)
-        type(g, marks[i], 58, 58, 87, '#fff')
+        stamp(g, i, 63, 59, 52)
         type(g, shops[i], 315, 58, 76, '#163e46', 361)
         g.fillStyle = '#163e46'
         g.fillRect(0, 118, 512, 138)
@@ -445,7 +487,16 @@ export function workshops(tools, print) {
     preview.map = state.mapOpen ? mapInsert : print.image
     for (const [i, offset] of state.positions.entries()) {
       lamps[i].emissiveIntensity = !offset ? 5.2 : 0.04
-      for (const knob of decks[i]) knob.rotation.z = T.MathUtils.damp(knob.rotation.z, -offset * 0.61, 12, dt)
+      for (const { rotor, rim, sign } of decks[i]) {
+        rotor.rotation.z = T.MathUtils.damp(rotor.rotation.z, -offset * 0.61, 12, dt)
+        const hot = state.selected === i && state.side === sign
+        rim.emissiveIntensity = T.MathUtils.damp(
+          rim.emissiveIntensity,
+          hot ? 1.45 * state.progress : 0,
+          24,
+          dt,
+        )
+      }
     }
     // The film transport in the east turns with the west carrier. A
     // misregistered east slit makes a real pair of paper lanterns flutter.

@@ -24,6 +24,17 @@ function ring(g, x, y, r, colour, width = 5) {
   g.stroke()
 }
 
+// Round shop stamps distinguish the control axes from rectangular
+// arrows that describe a turn on the pavement.
+export function stamp(g, i, x, y, r) {
+  g.fillStyle = inks[i]
+  g.beginPath()
+  g.arc(x, y, r, 0, Math.PI * 2)
+  g.fill()
+  ring(g, x, y, r * 0.88, '#fff9d4', r * 0.038)
+  type(g, marks[i], x, y - r * 0.045, r * 1.41, '#fff', r * 1.69)
+}
+
 // Printed route plates are always laid out in the order seen from the bus
 // pavement looking into the shops (west on the left).
 export function directions(current) {
@@ -38,9 +49,7 @@ export function directions(current) {
     g.fillRect(78, 177, 868, 10)
     g.fillRect(329, 85, 10, 100)
     for (const [i, x] of [145, 522, 862].entries()) {
-      g.fillStyle = inks[i]
-      g.fillRect(x - 51, 131, 102, 102)
-      type(g, marks[i], x, 179, 76, '#fff')
+      stamp(g, i, x, 182, 58)
       type(g, shops[i], x, 285, 52, dark, 320)
       type(g, ['西 87 m', '東 21 m', '東 76 m'][i], x, 354, 50, dark)
       if (i === current) ring(g, x, 182, 71, inks[i], 9)
@@ -131,23 +140,23 @@ export function contactPrint() {
     g.fillStyle = paper
     g.fillRect(0, 442, 800, 118)
     if (ready) {
-      type(g, printed ? '再 撮 影    /    35 mm' : '受取口   →   レコード前', 400, 501, 53)
+      type(g, printed ? '現像済    /    再 撮 影' : '受取口   →   レコード前', 400, 501, 53)
     } else {
       for (const [i, x] of [138, 400, 662].entries()) {
-        type(g, shops[i] + ' ' + marks[i], x, 477, 44, dark, 246)
+        stamp(g, i, x - 84, 500, 45)
         for (let j = -2; j <= 2; j++) {
           g.fillStyle = '#bcae96'
-          g.fillRect(x + j * 40 - 15, 521, 30, 7)
+          g.fillRect(x + 40 + j * 34 - 14, 495, 28, 12)
         }
         if (!values[i]) {
           g.fillStyle = inks[i]
-          g.fillRect(x - 26, 500, 52, 49)
+          g.fillRect(x + 17, 471, 46, 61)
         }
         g.strokeStyle = values[i] ? dark : '#fffff3'
         g.lineWidth = 5
-        g.strokeRect(x - 18, 507, 36, 35)
+        g.strokeRect(x + 23, 479, 34, 44)
         g.fillStyle = inks[i]
-        g.fillRect(x + values[i] * 40 - 12, 513, 24, 23)
+        g.fillRect(x + 29 + values[i] * 34, 484, 22, 34)
       }
     }
     image.needsUpdate = true
