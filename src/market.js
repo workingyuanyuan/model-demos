@@ -91,6 +91,15 @@ function shop(scene, block, book) {
       }
     })
     const material = ink(map, 0.14)
+    // At a grazing angle an individual book's side covers a fraction of
+    // a pixel. Under MSAA the pixel centre can lie beyond the triangle
+    // and its extrapolated depth can flash through the shop wall. Give
+    // only those solid volumes a half-pixel slope bias. Face-on labels
+    // stay on their original support.
+    if (geo === cube) {
+      material.polygonOffset = true
+      material.polygonOffsetFactor = 0.5
+    }
     const tiles = Array.from({ length: cols * rows }, (_, i) => {
       const tile = geo.clone(),
         uv = tile.attributes.uv
