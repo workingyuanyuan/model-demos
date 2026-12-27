@@ -285,7 +285,16 @@ export async function photoShop({ scene, block }) {
       box(oak, s * 3.14, y, -3.03, 0.553, 0.046, 3.6)
       box(steel, s * 2.862, y, -3.03, 0.012, 0.037, 3.6)
     }
+    // Rolled aluminium frame and two adjustable ceiling hangers. Keep
+    // the enamel face just forward of the trim, clear of the stock.
+    box(dark, s * 2.865, 2.765, -2.85, 0.046, 0.556, 1.485)
     panel(s < 0 ? service : back, s * 2.84, 2.765, -2.85, 1.46, 0.53, (-s * Math.PI) / 2)
+    for (const off of [-0.532, 0.532]) {
+      const z = -2.85 + off
+      box(steel, s * 2.865, 3.099, z, 0.015, 0.15, 0.016)
+      box(dark, s * 2.865, 3.152, z, 0.076, 0.031, 0.075)
+      box(steel, s * 2.865, 3.043, z, 0.057, 0.035, 0.048)
+    }
     for (const z of [-0.98, -2.85, -4.74]) {
       box(dark, s * 1.69, 3.112, z, 1.42, 0.095, 0.235)
       for (const off of [-0.065, 0.065]) box(tube, s * 1.69, 3.042, z + off, 1.28, 0.048, 0.04)
@@ -313,8 +322,12 @@ export async function photoShop({ scene, block }) {
   for (let i = -5; i <= 5; i++) box(dark, i * 0.6, 3.164, -2.78, 0.006, 0.005, 5.4)
   for (let i = 1; i < 10; i++) box(dark, 0, 3.164, -i * 0.56, 6.82, 0.005, 0.006)
   for (const z of [0.02, 0.071]) box(steel, 0, 0.044, z, 1.65, 0.014, 0.035)
+  box(dark, -1.424, 2.103, 0.036, 0.57, 0.225, 0.014)
   panel(plate, -1.424, 2.103, 0.045, 0.56, 0.215)
-  for (const x of [-1.65, -1.2]) box(black, x, 2.26, 0.045, 0.007, 0.267, 0.008)
+  for (const x of [-1.65, -1.2]) {
+    box(black, x, 2.244, 0.045, 0.007, 0.122, 0.008)
+    for (const y of [2.19, 2.3]) box(steel, x, y, 0.049, 0.018, 0.018, 0.014)
+  }
   box(black, 0, 2.79, -5.397, 2.92, 0.765, 0.09)
   panel(card('#163e3b', '#edddbf', 'フィルム現像', '', 0.34), 0, 2.79, -5.347, 2.88, 0.732)
   // Glass-fronted repair desk. Leave the middle free for the contact printer.
