@@ -482,6 +482,32 @@ function shoppingStreet(tools, rand) {
       }
     }
   }
+  // The kerb collects water and debris. Keep the narrow cast-iron bars
+  // and the leaf litter just roadward of the walking line.
+  const { box } = tools
+  for (let j = -11; j <= 11; j++) {
+    const x = j * 12 + 8.76,
+      z = 34.093
+    box(x, 0.0415, z, 0.539, 0.007, 0.234, ink)
+    for (const s of sides) {
+      box(x, 0.048, z + 0.117 * s, 0.565, 0.009, 0.014, steel)
+      box(x + 0.273 * s, 0.048, z, 0.017, 0.01, 0.241, steel)
+      for (const a of sides) box(x + 0.269 * s, 0.054, z + 0.077 * a, 0.012, 0.003, 0.012, ink)
+    }
+    for (let k = -8; k <= 8; k++) box(x + k * 0.031, 0.046, z, 0.013, 0.009, 0.229, steel)
+    for (let i = 0; i < 4 + ((j * j) % 9); i++) {
+      const leaf = add(
+        blade,
+        leaves[i % 3],
+        x + (rand() - 0.5) * 0.617,
+        0.052 + i * 0.00042,
+        z - 0.112 + rand() * 0.127,
+        rand() * pi,
+      )
+      leaf.scale.set(0.021 + rand() * 0.029, 1, 0.058 + rand() * 0.049)
+      leaf.castShadow = false
+    }
+  }
 }
 
 function publicWorks(tools) {

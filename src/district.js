@@ -515,11 +515,36 @@ export function district({
     box(x, 0.014, 43.48, 1.798, 0.09, 1.95, tile)
     box(x, 0.009, 42.47, 1.797, 0.073, 0.19, granite)
     if (j % 3 === 0) box(x, 0.008, 39.12, 2.82, 0.014, 0.113, cream)
-    if (Math.abs(j) < 14) {
-      box(x, 0.045, 33.81, 1.79, 0.015, 0.288, ochre)
-      for (let f = 0; f < 4; f++) box(x, 0.061, 33.711 + f * 0.064, 1.78, 0.017, 0.025, ochre)
+  }
+  // Carry the guidance blocks right out to the two terminal warning
+  // fields. The centre junction feeds back to the shopping street and
+  // the second dotted field marks the boarding point by the shelter.
+  const warn = (x, z) => {
+    box(x, 0.043, z, 0.299, 0.01, 0.299, ochre)
+    for (let j = -2; j <= 2; j++)
+      for (let k = -2; k <= 2; k++) post(x + j * 0.06, 0.051, z + k * 0.06, 0.013, 0.006, ochre, 7)
+  }
+  for (const x of [-137.4, -7, 0, 137.4]) {
+    warn(x - 0.15, 33.81)
+    warn(x + 0.15, 33.81)
+  }
+  for (const [start, end] of [
+    [-137.1, -7.3],
+    [-6.7, -0.3],
+    [0.3, 137.1],
+  ]) {
+    for (let l = start; l < end - 0.001; l += 1.8) {
+      const w = Math.min(1.8, end - l)
+      box(l + w * 0.5, 0.043, 33.81, w - 0.004, 0.01, 0.299, ochre)
+      for (let k = 0; k < 4; k++) box(l + w * 0.5, 0.051, 33.715 + k * 0.063, w - 0.025, 0.006, 0.021, ochre)
     }
   }
+  for (let i = 0; i < 5; i++) {
+    const z = 33.37 - i * 0.56
+    box(0, 0.043, z, 0.299, 0.01, 0.557, ochre)
+    for (let k = 0; k < 4; k++) box(-0.095 + k * 0.063, 0.051, z, 0.021, 0.006, 0.506, ochre)
+  }
+  for (const x of [-0.15, 0.15]) warn(x, 30.7)
   // Paint has no visible edge face. An extremely thin 334 m extrusion
   // produces sub-pixel triangles with unstable interpolated depth that
   // show through shop walls on oblique multisample views.

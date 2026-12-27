@@ -55,7 +55,7 @@ export function puddle(x, z) {
   const i = Math.floor((x + 0.052 * drift) * 64) & 1023,
     j = Math.floor((z + 0.271 * drift) * 64) & 1023
   if (walks.some(([l, r, b, f]) => x >= l && x <= r && z >= b && z <= f)) {
-    if (Math.abs(z - 33.81) < 0.15 && Math.abs(x) < 24.3) return false
+    if ((Math.abs(z - 33.81) < 0.15 && Math.abs(x) < 137.7) || (Math.abs(x) < 0.15 && z < 33.66)) return false
     const edge = z > 30.5 ? Math.abs(z - 31.16) : Math.abs(Math.abs(x) - 2.83)
     return wet.image.data[i + j * 1024] > 153 - 19 * Math.max(0, 1 - edge * 3.2)
   }
@@ -249,7 +249,12 @@ export async function road(scene, target, ferry, probes) {
   ground.rotation.x = -Math.PI / 2
   ground.receiveShadow = true
   for (const [l, r, b, f, y] of walks) {
-    const slab = new T.Mesh(new T.BoxGeometry(r - l, f - b, y), material)
+    // Keep the 4 cm fascia from becoming a single 333 m sliver. That
+    // shape can lose depth precision at grazing angles behind the counter.
+    const slab = new T.Mesh(
+      new T.BoxGeometry(r - l, f - b, y, Math.ceil((r - l) / 2), Math.ceil((f - b) / 2)),
+      material,
+    )
     // Ground uses local XY. Hide its children in the same mirror pass so
     // that a ray cannot hit the underside of its own reflecting slab.
     slab.position.set((l + r) / 2, -(f + b) / 2, y / 2)

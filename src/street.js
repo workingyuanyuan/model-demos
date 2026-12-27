@@ -54,8 +54,18 @@ export async function street(scene, block, stage) {
     parent.add(o)
     return o
   }
+  // Subdivide long guardrails and narrow beams for stable depth when
+  // viewed almost edge on. Reuse the same unit geometry for each span.
+  const beams = new Map()
   function box(x, y, z, w, h, d, m, yaw, parent) {
-    const o = add(cube, m, x, y, z, yaw, parent)
+    let shape = cube
+    if (Math.max(w, h, d) > 12 && Math.min(w, h, d) < 0.22) {
+      const n = [w, h, d].map((value) => Math.max(1, Math.ceil(value / 3)))
+      const key = n.join('/')
+      if (!beams.has(key)) beams.set(key, new T.BoxGeometry(1, 1, 1, ...n))
+      shape = beams.get(key)
+    }
+    const o = add(shape, m, x, y, z, yaw, parent)
     o.scale.set(w, h, d)
     return o
   }

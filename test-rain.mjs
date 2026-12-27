@@ -70,6 +70,33 @@ try {
     if (mat.material.opacity >= first || !mat.visible) throw Error('Abrupt evaporation')
     tracks.update(t + 50)
     if (tracks.marks.some((o) => o.visible)) throw Error('Permanent footprints')
+    // Exact mid-turn pose from the first 24 Hz survey. A 333 m pavement
+    // edge used to pierce the opaque wooden cabinet at this angle.
+    const tick = p.tick
+    Object.assign(p, { x: 21.0192, z: 28.34957, yaw: 1.9260496, pitch: -0.013569 })
+    p.tick = (dt, t) => {
+      const room = tick(dt, t)
+      studio.camera.position.y = 1.5592475
+      studio.camera.rotation.z = 0.0162754
+      return room
+    }
+    frame('turn')
+    p.tick = tick
+    const gl = renderer.getContext()
+    const pixels = new Uint8Array(640 * 360 * 4)
+    gl.readPixels(0, 0, 640, 360, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+    let lit = 0
+    for (let x = 155; x < 260; x++) {
+      const y = Math.round(442.6 - 0.629 * x)
+      for (let dy = -3; dy <= 3; dy++) {
+        const i = 4 * ((359 - y + dy) * 640 + x)
+        if (pixels[i] > 148 && pixels[i + 1] > 125) {
+          lit++
+          break
+        }
+      }
+    }
+    if (lit > 12) throw Error('Light through the cabinet at mid-turn: ' + lit)
     return { images, changed, contacts: marks.length }
   })
   mkdirSync('shots', { recursive: true })
