@@ -164,6 +164,7 @@ export function east({
       mesh.userData.moving = mesh.userData.skipGI = true
       wheel.add(mesh)
       if (mesh.isInstancedMesh) {
+        mesh.name = 'wheel gondolas'
         fleet.push(mesh)
         if (m === red) for (let i = 0; i < count; i++) mesh.setColorAt(i, paints[i % 4].color)
       }

@@ -335,6 +335,7 @@ export function district({
   iroko.userData.surface = 'plank'
   stone.userData.surface = 'stone'
   verm.userData.surface = 'paint'
+  verm.userData.animatedTint = 'torii'
   const porcelain = new T.Color(0xd9e9df)
   const shrineLamp = lightGlass.clone()
   const gatePaint = verm.color.clone()

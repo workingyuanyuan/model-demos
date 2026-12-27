@@ -22,6 +22,37 @@ try {
     })
     const result = await page.evaluate((secret) => {
       const { player: p, story, sound, blocks, camera, showHint } = studio
+      let clock = performance.now()
+      const render = () => nextFrame((clock += 100))
+      const paint = new Map(),
+        cabins = []
+      studio.scene.traverse((o) => {
+        const id = o.material?.userData?.animatedTint
+        if (id) paint.set(id, o.material.color)
+        if (o.name === 'wheel gondolas') cabins.push([o, o.count])
+      })
+      function checkLandmarks() {
+        const [gate, stage, wheel] = story.taken
+        if (paint.get('torii')?.getHex() !== (gate ? 0xd9e9df : 0xc04a21))
+          throw Error('The torii lost its animated finish')
+        if (paint.get('taiko')?.getHex() !== (stage ? 0x31090a : 0xefe4cd))
+          throw Error('The drum skins lost their animated finish')
+        if (!cabins.length || cabins.some(([o, n]) => !n || o.count !== (wheel ? 0 : n)))
+          throw Error('The gondolas did not follow the print')
+      }
+      function settleLandmarks() {
+        // Run the actual animation callbacks, skipping only the intervening
+        // draws. The wheel takes 3.6 s to finish its reversal.
+        const draw = studio.renderer.render
+        studio.renderer.render = () => {}
+        try {
+          for (let i = 0; i < 38; i++) render()
+        } finally {
+          studio.renderer.render = draw
+        }
+        checkLandmarks()
+      }
+      checkLandmarks()
       const hud = document.querySelector('#guide')
       function check(phase, count = story.count) {
         showHint(p, story, studio.double)
@@ -46,7 +77,7 @@ try {
           // A discarded WebGL back buffer would leave a black print even
           // though the story itself still progresses. Expose via draw().
           const slot = story.pending
-          nextFrame(performance.now())
+          render()
           const print = story.prints[slot]
           const rgba = print.getContext('2d').getImageData(0, 0, print.width, print.height).data
           let low = 255,
@@ -56,6 +87,7 @@ try {
             high = Math.max(high, rgba[i])
           }
           if (high - low < 48 || story.pending !== -1) throw Error('Undeveloped photograph ' + slot)
+          settleLandmarks()
         }
         check(phase, count)
         step(16)
@@ -155,7 +187,7 @@ try {
         go(0, 11.74)
         go(1.93, 11.74)
         inspect(Math.atan2(p.x - 3.08, p.z - 9.96), -0.16, 'hunt', 1)
-        nextFrame(performance.now())
+        render()
         if (!d.exposed || d.copies !== 1 || story.prints[0].toDataURL() !== original)
           throw Error('Chapter crossed the main film roll')
         contact = d.latest.toDataURL()
@@ -243,6 +275,7 @@ try {
         tryHiddenAlbum()
         step(160)
         check('watched')
+        settleLandmarks()
         if (!blocks.includes(story.gate) || story.taken.some(Boolean) || p.locked)
           throw Error('Street failed to reset')
       } else {

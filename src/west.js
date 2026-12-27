@@ -258,6 +258,7 @@ export function west({
   // beyond curved wooden shells on trestles of three different heights.
   const moon = ivory.clone()
   const skin = cream.clone()
+  skin.userData.animatedTint = 'taiko'
   const eclipse = new T.Color(0x31090a)
   let darken = 0
   animations.push((time, story, dt) => {

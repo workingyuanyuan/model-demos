@@ -11,6 +11,9 @@ export function palette() {
     if (
       !m.isMeshStandardMaterial ||
       m.isMeshPhysicalMaterial ||
+      // A photographed landmark changes colour and can recover at the
+      // second ending. Static vertex tints would disconnect the animation.
+      m.userData.animatedTint ||
       m.color.r > 1 ||
       m.color.g > 1 ||
       m.color.b > 1 ||
