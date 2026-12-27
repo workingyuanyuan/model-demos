@@ -7,6 +7,7 @@ export function guide() {
     album = $('#album')
   const hints = $('#hints'),
     shoot = $('#shoot')
+  let reviewed = 0
   let previous,
     hideAt = 0
   const coarse = matchMedia('(pointer:coarse)').matches
@@ -69,8 +70,14 @@ export function guide() {
         document.body.append(photo)
       }
       photo.hidden = !(canReview && p.review)
+      if (!photo.hidden && double.exposed) reviewed = double.copies
     }
+    const fresh = canReview && double.exposed && double.copies > reviewed && hints.checked
+    const repeat = double?.selected === 3 && double.ready && double.exposed && double.copies > 0
     album.hidden = !playing && !canReview
+    album.classList.toggle('unseen', fresh)
+    album.setAttribute('aria-label', fresh ? '翻看圖卡和新相片' : '翻看圖卡')
+    shoot.setAttribute('aria-label', repeat ? '重拍' : '互動')
     shoot.hidden = !playing && !double?.aimed
     bar.hidden = !playing || !(p.review || (hints.checked && performance.now() < hideAt))
     bar.classList.toggle('raised', !!p.review)
@@ -79,7 +86,7 @@ export function guide() {
     if (!ring.hidden) {
       ring.classList.toggle('ready', progress >= 1)
       ring.style.setProperty('--size', 9 - 3 * progress + 'px')
-      ring.textContent = coarse ? '' : 'E'
+      ring.textContent = repeat ? (coarse ? '重拍' : 'E 重拍') : coarse ? '' : 'E'
     }
   }
 }
