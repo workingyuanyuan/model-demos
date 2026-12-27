@@ -176,7 +176,7 @@ async function run() {
       renderer.setRenderTarget(target)
       renderer.render(scene, camera)
     }
-    finish(camera, adapt * story.fade, !!hdr, story.cut)
+    finish(camera, adapt * story.fade, !!hdr, story.cut, dt)
     if (hdr && !hdr.present(screen)) {
       fallback()
       finish(camera, adapt * story.fade, false, story.cut)

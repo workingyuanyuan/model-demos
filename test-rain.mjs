@@ -99,6 +99,54 @@ try {
     if (lit > 12) throw Error('Light through the cabinet at mid-turn: ' + lit)
     return { images, changed, contacts: marks.length }
   })
+  // Drive the actual luminance pyramid with a grey card. Always read the
+  // same neutral frame with zero elapsed time so direct light, scatter and
+  // the card itself stay identical. Only the previous light can change it.
+  const meter = await page.evaluate(async () => {
+    const { post } = await import('/src/post.js')
+    const { THREE: T, renderer, camera, scene } = studio
+    const key = scene.children.find((o) => o.isDirectionalLight && o.castShadow)
+    const gl = renderer.getContext()
+    const target = new T.WebGLRenderTarget(64, 36, {
+      type: T.HalfFloatType,
+      depthTexture: new T.DepthTexture(64, 36),
+    })
+    renderer.setSize(64, 36, false)
+    const card = new T.Scene()
+    card.background = new T.Color()
+    const finish = post(renderer, target, key)
+    const value = new Uint8Array(4)
+    function expose(light, dt, archive = false) {
+      card.background.setScalar(light)
+      renderer.setRenderTarget(target)
+      renderer.render(card, camera)
+      finish(camera, 1, false, archive, dt)
+      gl.readPixels(32, 18, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, value)
+      return value[1]
+    }
+    const read = () => expose(0.11, 0)
+    const start = read()
+    expose(0.002, 0.1)
+    const rising = read()
+    for (let n = 0; n < 12; n++) expose(0.002, 0.1)
+    const dark = read()
+    expose(3, 0)
+    const held = read()
+    expose(3, 0.1)
+    const falling = read()
+    for (let n = 0; n < 12; n++) expose(3, 0.1)
+    const sun = read()
+    expose(3, 0.1, true)
+    const cut = read()
+    target.dispose()
+    return { start, rising, dark, held, falling, sun, cut }
+  })
+  console.log('Grey card response', meter)
+  assert.ok(meter.start > 0 && meter.rising > meter.start && meter.dark > meter.rising)
+  assert.equal(meter.held, meter.dark)
+  assert.ok(meter.dark - meter.falling > meter.rising - meter.start)
+  assert.ok(meter.falling > meter.sun && meter.sun < meter.start)
+  assert.equal(meter.cut, meter.start)
   mkdirSync('shots', { recursive: true })
   for (const [name, jpg] of Object.entries(result.images))
     writeFileSync('shots/rain-' + name + '.jpg', Buffer.from(jpg, 'base64'))
