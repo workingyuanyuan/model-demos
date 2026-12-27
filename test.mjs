@@ -1,6 +1,27 @@
 import { openPage } from './test-page.mjs'
 import assert from 'node:assert/strict'
-import { mkdirSync, readFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync } from 'node:fs'
+import { join, sep } from 'node:path'
+
+const file = new URL('dist/Ameagari.html', import.meta.url)
+const html = readFileSync(file, 'utf8')
+// Check all assets, including clues the offline smoke test never opens.
+const files = JSON.parse(html.match(/globalThis\.ameagariFiles=(\{.*\});/)[1])
+let count = 0
+for (const name of readdirSync('public', { recursive: true })) {
+  if (!/\.(mp3|webp)$/.test(name)) continue
+  const key = name.split(sep).join('/')
+  const source = files[key]
+  const type = name.endsWith('.mp3') ? 'audio/mpeg' : 'image/webp'
+  const prefix = 'data:' + type + ';base64,'
+  assert.ok(source?.startsWith(prefix), 'Missing embedded asset ' + key)
+  const bytes = Buffer.from(source.slice(prefix.length), 'base64')
+  assert.ok(bytes.equals(readFileSync(join('public', name))), 'Embedded file differs at ' + key)
+  count++
+}
+assert.ok(count > 19)
+assert.equal(Object.keys(files).length, count)
+console.log(count, 'embedded images and sounds match public/')
 
 // By default load the standalone file via file://. A managed browser that
 // disallows local navigation can instead exercise the same document bytes
@@ -48,10 +69,9 @@ try {
       return sound
     }
   }
-  const file = new URL('dist/Ameagari.html', import.meta.url)
   if (process.argv.includes('--inline')) {
     await p.evaluate(trace)
-    await p.setContent(readFileSync(file, 'utf8'))
+    await p.setContent(html)
   } else {
     await p.addInitScript(trace)
     await p.goto(file.href)
