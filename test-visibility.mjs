@@ -33,14 +33,19 @@ try {
       return { pixels, calls, triangles, image }
     }
     window.compareAt = ([x, z, yaw, pitch]) => {
+      if (
+        studio.blocks.some(([l, r, b, f]) => x > l - 0.215 && x < r + 0.215 && z > b - 0.215 && z < f + 0.215)
+      )
+        throw Error('Test pose intersects a solid at ' + [x, z])
       Object.assign(player, { x, z, yaw, pitch })
       nextFrame(time)
       const optimized = frame()
       scene.onBeforeRender = scene.onAfterRender = () => {}
-      const { hidden } = solids
+      const { hidden, interior } = solids
+      solids.interior = () => null
       solids.hidden = () => false
       const reference = frame()
-      solids.hidden = hidden
+      Object.assign(solids, { hidden, interior })
       Object.assign(scene, { onBeforeRender, onAfterRender })
       let changed = 0,
         max = 0
@@ -63,12 +68,23 @@ try {
   const bad = []
   const poses = {
     street: [0.82, 12.48, 0.086, -0.047],
+    alley: [0.49, 10.89, 0.18, -0.051],
+    bookshop: [-8.71, -12.09, Math.PI, -0.03],
+    avenue: [-87, 32.6, -1.54, 0],
     records: [2.42, 14.6, -1.22, -0.08],
     counter: [9.48, 11.75, 1.55, -0.18],
     sidewalk: [19.4, 31.94, -1.24, -0.312],
     glass: [18.19, 32.16, -0.24, -0.045],
     inside: [21, 28.27, Math.PI, -0.068],
     pan: [22.12, 28.63, 2.38, -0.079],
+    inward: [21, 28.27, 0, -0.035],
+    low: [21.01, 29.73, -0.013, -1.21],
+    reverse: [21, 28.26, Math.PI, -0.05],
+    eastDeck: [76.05, 28.25, -0.26, -0.08],
+    lanterns: [-87.18, 28.48, 2.95, -0.2],
+    bins: [6.86, 11.7, -1.57, -0.21],
+    food: [7.28, 19.25, 1.53, -0.175],
+    dryers: [-7.2, -22.25, -1.57, -0.038],
     west: [-71, -4.5, 1.5, -0.04],
     east: [61, 15, 0, -0.045],
   }

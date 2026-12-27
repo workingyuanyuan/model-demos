@@ -14,6 +14,16 @@ function text(g, value, x, y, size, color, width = 2000) {
   g.fillText(value, x, y, width)
 }
 
+// At grazing angles a thin side can cover a fraction of one pixel.
+// MSAA may evaluate depth at the pixel centre, outside the triangle,
+// making an edge flash through a solid wall. Bias only the solid books
+// and the long high rails by half a pixel of slope, never their labels.
+function guardEdges(material) {
+  material.polygonOffset = true
+  material.polygonOffsetFactor = 0.5
+  return material
+}
+
 function shop(scene, block, book) {
   let state = book ? 129 : 875
   const rand = () => (state = (Math.imul(1664525, state) + 1013904223) >>> 0) / 4294967296
@@ -51,6 +61,7 @@ function shop(scene, block, book) {
   const wood = mat(book ? 0x915840 : 0xe4b875, 0.47, 0, { map: grain })
   const dark = mat(book ? 0x50302a : 0x805636, 0.51, 0, { map: grain })
   const green = mat(book ? 0x515937 : 0x217756, 0.53, 0, { map: grain })
+  const rail = guardEdges(green.clone())
   const ivory = mat(0xfff5dc, 0.54, 0, { map: grain })
   const iron = mat(0x302b28, 0.43, 0.56),
     metal = mat(book ? 0xe2b96e : 0xb3b6b2, 0.32, 0.72)
@@ -91,15 +102,7 @@ function shop(scene, block, book) {
       }
     })
     const material = ink(map, 0.14)
-    // At a grazing angle an individual book's side covers a fraction of
-    // a pixel. Under MSAA the pixel centre can lie beyond the triangle
-    // and its extrapolated depth can flash through the shop wall. Give
-    // only those solid volumes a half-pixel slope bias. Face-on labels
-    // stay on their original support.
-    if (geo === cube) {
-      material.polygonOffset = true
-      material.polygonOffsetFactor = 0.5
-    }
+    if (geo === cube) guardEdges(material)
     const tiles = Array.from({ length: cols * rows }, (_, i) => {
       const tile = geo.clone(),
         uv = tile.attributes.uv
@@ -179,7 +182,7 @@ function shop(scene, block, book) {
     box(wall, s * 3.68, 1.655, -3.5, 0.14, 3.23, 6.72)
     block(s * 3.68, -3.5, 0.14, 6.72)
     box(dark, s * 3.58, 0.13, -3.5, 0.06, 0.18, 6.72)
-    box(green, s * 3.54, 2.92, -3.5, 0.14, 0.23, 6.72)
+    box(rail, s * 3.54, 2.92, -3.5, 0.14, 0.23, 6.72)
     for (const x of [1.04, 3.6]) {
       box(book ? dark : green, x * s, 1.227, -0.105, x > 3 ? 0.29 : 0.16, 2.374, 0.21)
       box(metal, x * s, 0.22, -0.106, x > 3 ? 0.3 : 0.17, 0.36, 0.212)
