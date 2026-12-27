@@ -169,7 +169,8 @@ function kit(scene, block, bar) {
     for (let j = 0; j < 22; j++)
       box(bar ? wood : red, s * (1.02 + j * 0.124), 0.34, -0.016, 0.104, 0.59, 0.024)
     for (const x of [1, 2.34, 3.6]) box(frame, s * x, 1.54, -0.11, 0.11, 1.85, 0.2)
-    face(glass, s * 2.33, 1.49, -0.11, 2.64, 1.72)
+    glass.userData.glazing = true
+    face(glass, s * 2.33, 1.49, -0.1, 2.64, 1.72)
     box(frame, s * 2.33, 0.67, -0.104, 2.78, 0.09, 0.2)
     box(frame, s * 2.33, 2.13, -0.104, 2.78, 0.05, 0.14)
     for (let j = 0; j < 13; j++)
@@ -1043,7 +1044,7 @@ export function izakaya(scene, block) {
           for (const x of [94, 418]) {
             text(g, '日本酒　精米歩合' + (50 + i * 2) + '％', x, 66, 13, ink)
             text(g, 'アルコール分　十五度', x, 88, 12, ink)
-            text(g, '東京 醸造元', x, 120, 16, ink)
+            text(g, '蔵元直送', x, 120, 16, ink)
           }
         },
         30,

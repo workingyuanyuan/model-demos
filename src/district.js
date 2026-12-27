@@ -39,7 +39,8 @@ export function district({
     const shade = concrete[style % 6],
       face = z > 0 ? -1 : 1,
       y = z + face * d * 0.5
-    box(x, h / 2, z, w, h, d, shade)
+    const body = box(x, h / 2, z, w, h, d, shade)
+    if (z === 49) body.userData.arcade = true
     box(x + w * 0.21, h + 0.75, z, w * 0.36, 1.5, d * 0.44, steel)
     if (style % 3 === 0) post(x + w * 0.18, h + 2.8, z, 0.068, 5, steel)
     if (style % 3 === 1 && z !== 49) {
@@ -49,11 +50,14 @@ export function district({
       }
     } else {
       for (let k = 1; k < h - 1.3; k += 3.13) {
-        box(x, k + 0.58, y, w * 0.96, 1.57, 0.14, coolGlass)
+        const ribbon = box(x, k + 0.58, y, w * 0.96, 1.57, 0.14, coolGlass)
+        if (z === 49 && k > 1) ribbon.userData.offices = (style + Math.floor(k / 3)) % 4
         if (style % 2 === 0) box(x, k - 0.32, y, w, 0.18, 0.68, tile)
         for (let j = 0; j < Math.floor(w / 2); j++) {
-          if (random() < 0.15)
-            box(x - w / 2 + j * 2 + 1, k + 0.58, y + face * 0.08, 1.68, 1.28, 0.051, lightGlass)
+          if (random() < 0.15) {
+            const lit = box(x - w / 2 + j * 2 + 1, k + 0.58, y + face * 0.08, 1.68, 1.28, 0.051, lightGlass)
+            if (z === 49 && k > 1) lit.userData.offices = -1
+          }
         }
       }
       for (let a = -w / 2 + 0.2; a <= w / 2; a += 2) box(x + a, h * 0.5, y, 0.16, h, 0.22, shade)
@@ -96,8 +100,9 @@ export function district({
       block(x + s * 4, z, 8, w)
       block(x - s * 0.53, z, 1.22, 2.24)
       block(x - s * 2.9, z + w * 0.29, 0.29, 0.37 * w)
-      box(x + s * 4, h * 0.5, z, 8, h, w, shade)
+      const house = box(x + s * 4, h * 0.5, z, 8, h, w, shade)
       const floors = h > 10 ? 3 : 2
+      house.userData.tenement = { s, floors }
       for (let k = 0; k < floors; k++) {
         const b = k * 3.24
         box(x, b + 3.14, z, 1.52, 0.16, w + 0.21, steel)
@@ -152,11 +157,38 @@ export function district({
     for (let j = 0; j < 13; j++) {
       const z = -35 + j * 7.7,
         x = s * (154 + random() * 16),
-        h = 10 + random() * 30
+        floors = Math.round((10 + random() * 30) / 3.06)
       if (j === 4 || crossesTransit(z, 3.85)) continue
+      // The last row can still be seen beyond the trees on the bus
+      // avenue. Finish whole floors, including an odd top storey. The old
+      // six-metre panels could overrun the roof or leave a blank attic.
+      const h = floors * 3.06
       box(x, h / 2, z, 13, h, 7.7, concrete[j % 4])
-      for (let k = 0; k < h - 3; k += 6)
-        panel(x - s * 6.51, k + 3, z, 7.64, 5.94, upper[(j + 2) % 6], (-s * pi) / 2)
+      const residential = floors > 7 ? floors - 4 - (floors % 2) : floors - (floors % 2)
+      for (let k = 0; k < residential; k += 2)
+        panel(x - s * 6.59, (k + 1) * 3.06, z, 7.64, 6.06, upper[(j + 2) % 6], (-s * pi) / 2)
+      // Strips of office windows are high enough to clear the nearer
+      // roofs. Break one or two bands with a lit room on each block.
+      for (let k = residential; k < floors; k++) {
+        const y = (k + 0.5) * 3.06
+        box(x - s * 6.5, y, z, 0.18, 1.72, 7.12, ink)
+        if ((j + k) % 3 === 1)
+          box(x - s * 6.61, y, z + 1.87 * (((k + j) % 4) - 1.5), 0.095, 1.5, 1.42, lightGlass)
+        box(x - s * 6.54, y - 0.963, z, 0.44, 0.22, 7.46, tile)
+      }
+      const side = z > 40 ? -1 : 1
+      for (let k = 1; k < floors; k++) {
+        const y = (k + 0.5) * 3.06
+        box(x - s * 2.64, y, z + side * 3.85, 6.51, 1.53, 0.15, coolGlass)
+        if ((k + j) % 4 === 2) box(x - s * 3.2, y, z + side * 3.94, 2.06, 1.44, 0.084, lightGlass)
+      }
+      box(x, h + 0.125, z, 13.32, 0.25, 8.03, dark)
+      const core = x + s * (((5 * j) % 7) - 3)
+      box(core, h + 1.26, z - 1, 3.49, 2.38, 3.72, concrete[(j + 1) % 4])
+      if (j % 3 === 0) {
+        post(core, h + 4.25, z - 1, 0.095, 5.68, steel, 6)
+        box(core, h + 6.83, z - 1, 0.16, 0.12, 2.61, steel)
+      }
     }
   }
   // Lattice communications tower above the far bank.
@@ -330,6 +362,7 @@ export function district({
   iroko.userData.surface = 'plank'
   stone.userData.surface = 'stone'
   verm.userData.surface = 'paint'
+  verm.userData.animatedTint = 'torii'
   const porcelain = new T.Color(0xd9e9df)
   const shrineLamp = lightGlass.clone()
   const gatePaint = verm.color.clone()
@@ -483,7 +516,7 @@ export function district({
   block(ex, ez, 1.99, 0.276)
   // Covered stop facing the bus lane, with posted departures.
   const stop = label('夕凪橋前', '#11493b', '#fffce2', 0.25, false)
-  const timetable = label('東 ０８　東京駅北口', '#ece6c9', '#173935', 0.06, false)
+  const timetable = label('東 ０８　中央駅北口', '#ece6c9', '#173935', 0.06, false)
   for (const x of [-10, -4]) {
     post(x, 1.48, 32.76, 0.078, 2.96, teal)
     block(x, 32.76, 0.19, 0.19)
@@ -511,28 +544,106 @@ export function district({
   // Kerbs and tactile safety stripes run along the actual bus lane.
   for (let j = -92; j <= 92; j++) {
     const x = j * 1.8
-    box(x, 0.004, 32.44, 1.79, 0.072, 3.79, tile)
     box(x, 0.039, 34.47, 1.79, 0.092, 0.266, granite)
     box(x, 0.014, 43.48, 1.798, 0.09, 1.95, tile)
     box(x, 0.009, 42.47, 1.797, 0.073, 0.19, granite)
     if (j % 3 === 0) box(x, 0.008, 39.12, 2.82, 0.014, 0.113, cream)
-    if (Math.abs(j) < 14) {
-      box(x, 0.045, 33.81, 1.79, 0.015, 0.288, ochre)
-      for (let f = 0; f < 4; f++) box(x, 0.061, 33.711 + f * 0.064, 1.78, 0.017, 0.025, ochre)
+  }
+  // Carry the guidance blocks right out to the two terminal warning
+  // fields. The centre junction feeds back to the shopping street and
+  // the second dotted field marks the boarding point by the shelter.
+  const warn = (x, z) => {
+    box(x, 0.043, z, 0.299, 0.01, 0.299, ochre)
+    for (let j = -2; j <= 2; j++)
+      for (let k = -2; k <= 2; k++) post(x + j * 0.06, 0.051, z + k * 0.06, 0.013, 0.006, ochre, 7)
+  }
+  for (const x of [-137.4, -7, 0, 137.4]) {
+    warn(x - 0.15, 33.81)
+    warn(x + 0.15, 33.81)
+  }
+  for (const [start, end] of [
+    [-137.1, -7.3],
+    [-6.7, -0.3],
+    [0.3, 137.1],
+  ]) {
+    for (let l = start; l < end - 0.001; l += 1.8) {
+      const w = Math.min(1.8, end - l)
+      box(l + w * 0.5, 0.043, 33.81, w - 0.004, 0.01, 0.299, ochre)
+      for (let k = 0; k < 4; k++) box(l + w * 0.5, 0.051, 33.715 + k * 0.063, w - 0.025, 0.006, 0.021, ochre)
     }
   }
-  for (const z of [34.94, 42.18]) box(0, 0.008, z, 334, 0.014, 0.105, cream)
+  for (let i = 0; i < 5; i++) {
+    const z = 33.37 - i * 0.56
+    box(0, 0.043, z, 0.299, 0.01, 0.557, ochre)
+    for (let k = 0; k < 4; k++) box(-0.095 + k * 0.063, 0.051, z, 0.021, 0.006, 0.506, ochre)
+  }
+  for (const x of [-0.15, 0.15]) warn(x, 30.7)
+  // Paint has no visible edge face. An extremely thin 334 m extrusion
+  // produces sub-pixel triangles with unstable interpolated depth that
+  // show through shop walls on oblique multisample views.
+  for (const z of [34.94, 42.18]) {
+    for (let x = -165; x <= 165; x += 5) {
+      const stripe = panel(x, 0.015, z, 5, 0.105, cream)
+      stripe.rotation.x = -Math.PI * 0.5
+    }
+  }
   // Box girders at the ends of the avenues hide distant route wraps.
   for (const s of [-1, 1]) {
-    for (const z of [33.78, 43.61]) box(s * 159, 2.85, z, 20, 5.7, 0.73, dark)
-    box(s * 159, 5.82, 38.73, 20, 0.94, 10.9, granite)
+    for (const z of [33.78, 43.61]) box(s * 168, 2.85, z, 38, 5.7, 0.73, dark)
+    box(s * 168, 5.82, 38.73, 38, 0.94, 10.9, granite)
+    box(s * 186.84, 2.7, 38.73, 0.42, 5.58, 10.87, ink)
+    box(s * 178, -0.21, 38.73, 18, 0.42, 10.87, ink)
     for (let j = 0; j < 5; j++) box(s * (150 + j * 4), 5.32, 38.73, 0.32, 0.082, 6.9, glow)
     for (const z of [-37.62, -32.38]) box(s * 168, 5.38, z, 34, 5.56, 0.53, dark)
     box(s * 168, 8.68, -35, 34, 0.63, 5.86, tile)
   }
+  // Beyond the last pedestrian guardrail you can see across a service
+  // street. These staggered rear elevations break up the skyline from both
+  // long axes. The two transit tunnels still have full clearances.
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 7; i++) {
+      const z = -26.6 + 9.12 * i
+      const face = 146 + ((i * 7 + 5 * s + 10) % 4) * 2.1
+      const n = 2 + ((i * 3 + 8 + s * 2) % 5)
+      const h = n * 3.06 + 0.38,
+        w = i === 6 ? 10.1 : 8.68
+      const surface = [tile, granite, white, dark][(i + 4 + s) % 4]
+      const at = (x, y, u, a, b, c, m) => box(s * (face + x), y, z + u, a, b, c, m)
+      at(4, h * 0.5, 0, 8, h, w, surface)
+      at(3.96, h, 0, 8.4, 0.28, w + 0.46, granite)
+      at(4.7, h + 0.86, 1.63, 3.86, 1.63, 3.6, steel)
+      if (i % 2 === 0) post(s * (face + 3.89), h + 2.18, z + 1.8, 0.059, 4.25, steel, 6)
+      // Recessed loading bay, lintel and a rain leader.
+      at(-0.033, 1.28, -0.78, 0.09, 2.56, 4.79, ink)
+      at(-0.11, 1.25, -0.78, 0.08, 2.42, 4.58, steel)
+      at(-0.44, 2.69, -0.51, 1.06, 0.21, 6.52, dark)
+      at(-0.286, 2.556, -0.78, 0.073, 0.075, 2.1, glow)
+      at(-0.034, 1.12, 2.388, 0.12, 2.28, 1.31, teal)
+      at(-0.105, 1.68, 2.388, 0.034, 0.61, 1.15, coolGlass)
+      at(-0.12, h * 0.5, -3.89, 0.14, h, 0.139, steel)
+      for (let j = 1; j < n; j++) {
+        const y = j * 3.06 + 1.53
+        at(-0.085, y - 0.94, 0, 0.4, 0.122, w - 0.05, tile)
+        for (let u = -1; u <= 1; u++) {
+          at(-0.04, y, u * 2.36, 0.12, 1.58, 1.99, ink)
+          at(-0.11, y, u * 2.36, 0.035, 1.393, 1.84, (u + 8 + i + 3 * j) % 7 === 0 ? lightGlass : coolGlass)
+          at(-0.146, y, u * 2.36, 0.062, 1.43, 0.06, steel)
+        }
+      }
+      // A second row fills the alleys and is set back from the parapet.
+      const high = 17 + (((i + 3) * 7) % 12)
+      at(17, high * 0.5, 1, 7, high, 10.28, granite)
+      for (let j = 0; j < high - 2; j += 5.95) {
+        const height = Math.min(5.94, high - j)
+        panel(s * (face + 13.39), j + height / 2, z + 1, 10.19, height, upper[(i + 3) % 6], (-s * pi) / 2)
+      }
+      at(17, high + 0.86, 2.1, 3.16, 1.72, 4.29, steel)
+      if (i % 2) post(s * (face + 15.8), high + 3.28, z, 0.073, 6.56, steel)
+    }
+  }
   // The crossings terminate at the boarding pavement.
   for (const s of [-1, 1]) {
-    for (let j = 0; j < 10; j++) box(s * 16, 0.009, 23.85 + j * 0.717, 3.1, 0.012, 0.43, white)
+    for (let j = 0; j < 10; j++) box(s * 15.54, 0.009, 23.85 + j * 0.717, 3.1, 0.012, 0.43, white)
     for (let j = 0; j < 6; j++) box(s * (j * 5 + 2), 0.009, 27.4, 2.7, 0.012, 0.105, cream)
   }
   for (const [x, z] of [
@@ -558,6 +669,7 @@ export function district({
   const direction = label('隅田川 →', '#1d5066', '#ffffff', 0.34, false)
   box(14, 4.64, 22, 2.2, 0.74, 0.1, steel)
   panel(14, 4.64, 21.944, 2.1, 0.66, direction, pi)
+  panel(14, 4.64, 22.056, 2.1, 0.66, label('← 松風商店街', '#164d6b', '#edf9ed', 0.22, false))
   // A low roofed excursion boat moves across the reflected skyline.
   const ferry = new T.Group()
   const part = (x, y, z, w, h, d, m) => box(x, y, z, w, h, d, m, 0, ferry)

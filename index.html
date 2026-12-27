@@ -155,6 +155,16 @@
       [hidden] {
         display: none !important;
       }
+      #contact {
+        position: fixed;
+        top: 5dvh;
+        left: 50%;
+        width: min(58vw, 60dvh, 570px);
+        height: auto;
+        transform: translateX(-50%) rotate(1deg);
+        pointer-events: none;
+        box-shadow: 1px 5px 14px #100901b5;
+      }
       #guide {
         bottom: 5%;
         left: 50%;
@@ -236,7 +246,8 @@
       #focus {
         top: 50%;
         left: 50%;
-        width: 24px;
+        min-width: 24px;
+        white-space: nowrap;
         transform: translate(-50%, -5px);
         font: 13px monospace;
         text-align: center;
@@ -268,6 +279,17 @@
         padding: 11px 13px;
         top: 18px;
         left: 18px;
+      }
+      #album.unseen::after {
+        content: '';
+        position: absolute;
+        top: 1px;
+        right: 3px;
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: #ffdb98;
+        box-shadow: 0 0 2px #22160a;
       }
       #album[aria-pressed='true'] {
         border-color: #fc9;
@@ -380,6 +402,9 @@
         #shoot {
           display: flex;
         }
+        #contact {
+          width: min(54vw, 53dvh);
+        }
         #guide {
           bottom: 22%;
           --w: min(20vw, 26vh);
@@ -483,7 +508,7 @@
       <div>
         <b aria-hidden="true"></b>
         <h1>The Ninth Shop</h1>
-        <p>東京　・　夕暮れ</p>
+        <p>雨上がりの夕暮れ</p>
         <span id="tip"
           >點擊開始　·　WASD 移動　·　滑鼠環視　·　Shift 奔跑　·　空白鍵跳躍　·　E 或左鍵互動　·　H
           翻看圖卡　·　Esc 釋放游標</span

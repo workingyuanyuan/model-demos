@@ -197,8 +197,14 @@ export function cafe(scene, block) {
       beam(wood, a, 1.52, edge ? 0.062 : 0.025, 2.78, 0.227)
       if (i === n) break
       const b = a + w / n / 2
-      beam(clear, b, 1.47, w / n - 0.055, 1.94, 0.005)
-      beam(clear, b, 2.7, w / n - 0.055, 0.34, 0.005)
+      clear.userData.glazing = true
+      for (const [y, h] of [
+        [1.47, 1.94],
+        [2.7, 0.34],
+      ]) {
+        if (front) print(clear, 4.1, y, b, w / n - 0.055, h)
+        else print(clear, b, y, 0.1, w / n - 0.055, h, pi)
+      }
       beam(wood, b, 2.7, 0.027, 0.35, 0.11)
       beam(dark, b, 0.55, w / n, 0.07, 0.14)
       if (front) beam(wood, b, 1.06, w / n, 0.041, 0.12)

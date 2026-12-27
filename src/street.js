@@ -1,3 +1,4 @@
+import { palette, tint, packets } from './palette'
 import { lots, machines } from './layout'
 import { district } from './district'
 import { produce, books } from './market'
@@ -53,8 +54,18 @@ export async function street(scene, block, stage) {
     parent.add(o)
     return o
   }
+  // Subdivide long guardrails and narrow beams for stable depth when
+  // viewed almost edge on. Reuse the same unit geometry for each span.
+  const beams = new Map()
   function box(x, y, z, w, h, d, m, yaw, parent) {
-    const o = add(cube, m, x, y, z, yaw, parent)
+    let shape = cube
+    if (Math.max(w, h, d) > 12 && Math.min(w, h, d) < 0.22) {
+      const n = [w, h, d].map((value) => Math.max(1, Math.ceil(value / 3)))
+      const key = n.join('/')
+      if (!beams.has(key)) beams.set(key, new T.BoxGeometry(1, 1, 1, ...n))
+      shape = beams.get(key)
+    }
+    const o = add(shape, m, x, y, z, yaw, parent)
     o.scale.set(w, h, d)
     return o
   }
@@ -135,7 +146,10 @@ export async function street(scene, block, stage) {
       unit.position.set(x, 0, z)
     }
     unit.traverse((o) => {
-      if (o.material) o.material.userData.indoor = true
+      if (o.material) {
+        o.material.userData.indoor = true
+        o.userData.lot = name
+      }
     })
     scene.add(unit)
     // Each upper storey has its own setbacks, trim and roofline.
@@ -260,8 +274,7 @@ export async function street(scene, block, stage) {
   for (const s of [-1, 1]) {
     for (let j = -26; j < 23; j++) {
       if ((s > 0 && (j < 0 || j >= 23)) || (s < 0 && ((j >= -11 && j < -3) || j >= 19))) continue
-      const w = s < 0 ? 2.59 : j < 8 ? 1.34 : 2.34
-      box(s * (2.66 + w / 2), 0.008, j + 0.5, w, 0.045, 0.992, tile)
+      // The wet paving beside these channels shares road.js's reflection.
       box(s * 2.55, 0.005, j + 0.5, 0.215, 0.02, 0.982, dark)
       if (j % 4 === 0) {
         box(s * 2.55, 0.018, j + 0.5, 0.203, 0.01, 0.55, ink)
@@ -542,24 +555,44 @@ export function batch(scene) {
   scene.updateMatrixWorld(true)
   const groups = new Map(),
     remove = []
+  const pick = palette()
   scene.traverse((o) => {
     if (o.userData.moving || !o.isMesh || o.material.transparent || o.isInstancedMesh) return
-    const key = o.material.uuid + o.castShadow + o.receiveShadow
-    if (!groups.has(key)) groups.set(key, [])
-    groups.get(key).push(o)
+    // A single city-wide material batch defeats frustum culling in every
+    // view, including the virtual cameras. Retain metre-space finish UVs.
+    const e = o.matrixWorld.elements
+    const material = scene.isScene ? pick(o) : o.material
+    const span = material.userData.palette ? 32 : 28
+    const cell = scene.isScene
+      ? o.userData.lot || [Math.floor((e[12] + 9) / span), Math.floor((e[14] + 7) / span)]
+      : ''
+    const key = material.uuid + o.castShadow + o.receiveShadow + cell
+    if (!groups.has(key)) groups.set(key, { material, items: [] })
+    groups.get(key).items.push(o)
   })
-  for (const items of groups.values()) {
+  for (const { items, material } of packets(groups.values(), scene.isScene)) {
     if (items.length < 2) continue
+    const ranges = []
+    let count = 0
     const parts = items.map((o) => {
       const g = o.geometry.clone()
       if (!g.index) g.setIndex(Array.from({ length: g.attributes.position.count }, (_, i) => i))
+      if (material.userData.palette) {
+        tint(g, o.material)
+        const end = count + g.index.count
+        const last = ranges.at(-1)
+        if (last?.material === o.material) last.end = end
+        else ranges.push({ start: count, end, material: o.material })
+        count = end
+      }
       g.applyMatrix4(o.matrixWorld)
       return g
     })
     const g = mergeGeometries(parts)
     if (!g) continue
     const a = items[0],
-      mesh = new T.Mesh(g, a.material)
+      mesh = new T.Mesh(g, material)
+    if (ranges.length) mesh.userData.bakeRanges = ranges
     mesh.castShadow = a.castShadow
     mesh.receiveShadow = a.receiveShadow
     scene.add(mesh)

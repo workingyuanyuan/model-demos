@@ -1,5 +1,8 @@
+import { wallUnit } from './props'
+
 // Frontages are measured along the street, with positive depth toward the customer.
 export function marketBlocks({
+  scene,
   box,
   post,
   line,
@@ -72,8 +75,7 @@ export function marketBlocks({
     for (const t of [-1, 1]) part(-1.3 + t * 0.49, 1.91, -2.15, 0.934, 0.62, 0.055, i % 3 ? glass : paper)
     const [ax, , az] = pos(1.19, 0, -2.21)
     block(ax, az, side ? 0.42 : 1.04, side ? 1.04 : 0.42)
-    part(1.19, 1.86, -2.19, 1.03, 0.71, 0.4, tile)
-    for (let a = 0; a < 8; a++) part(1.29, 1.6 + 0.071 * a, -2.4, 0.69, 0.034, 0.034, dark)
+    wallUnit(scene, ax, 1.86, az, yaw + Math.PI, 0.21)
     part(0.96, 1.49, -2.08, 0.06, 2.98, 0.11, steel)
     for (const t of [-1, 1]) {
       if (t !== (side || 1) && ![3, 6, 9, 12, 15].includes(i)) continue

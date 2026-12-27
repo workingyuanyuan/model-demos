@@ -189,6 +189,7 @@ function shop(scene, block, salon, animations = []) {
     box(trim, x, 0.32, -0.12, 2.64, 0.56, 0.22)
     box(accent, x, 0.63, -0.13, 2.66, 0.06, 0.26)
     for (const u of [0.96, 2.35, 3.55]) box(salon ? green : steel, s * u, 1.51, -0.107, 0.1, 1.7, 0.14)
+    glass.userData.glazing = true
     poster(glass, x, 1.5, -0.1, 2.56, 1.68)
     for (const y of [0.69, 2.08, 2.32]) box(accent, x, y, -0.099, 2.66, 0.05, 0.14)
     box(salon ? gold : steel, s * 0.936, 1.18, -0.091, 0.034, 2.36, 0.18)
@@ -306,7 +307,7 @@ function shop(scene, block, salon, animations = []) {
         text(g, name, 192, 151, 81, ink, 318)
         rect(g, ink, 46, 208, 292, 51)
         text(g, en, 192, 235, 30, bg, 264)
-        text(g, salon ? 'TOKYO   •   150 mL' : '衣料用洗剤   500 g', 192, 302, 20, ink, 206)
+        text(g, salon ? 'SALON   •   150 mL' : '衣料用洗剤   500 g', 192, 302, 20, ink, 206)
       },
       10,
     ),

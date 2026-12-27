@@ -9,6 +9,18 @@ export function post(renderer, target, key) {
     minFilter: T.LinearMipMapLinearFilter,
   })
   const air = new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, depthBuffer: false })
+  // A single pixel of exposure history. Keep both the metering and the
+  // asymmetric time response on the GPU, without a synchronising readback.
+  const meter = [0, 1].map(
+    () =>
+      new T.WebGLRenderTarget(1, 1, {
+        type: T.HalfFloatType,
+        depthBuffer: false,
+        minFilter: T.NearestFilter,
+        magFilter: T.NearestFilter,
+      }),
+  )
+  let sample = -1
   const uniforms = {
     shadowTex: { value: null },
     toSun: { value: new T.Matrix4() },
@@ -19,6 +31,9 @@ export function post(renderer, target, key) {
     pixel: { value: new T.Vector2() },
     source: { value: new T.Vector3() },
     exposure: { value: 1 },
+    previous: { value: bloom.texture },
+    stops: { value: null },
+    elapsed: { value: 0 },
     hdr: { value: false },
     archive: { value: false },
   }
@@ -41,11 +56,28 @@ export function post(renderer, target, key) {
   const bright = pass(`
     void main(){
       vec3 sum=vec3(0.);
+      float luminance=0.;
       for(int i=0;i<4;i++)for(int j=0;j<4;j++){
         vec3 c=texture2D(frame,v+pixel*(vec2(i,j)-1.5)).rgb;
+        luminance+=dot(c,vec3(.2126,.7152,.0722));
         sum+=max(c-.62,0.);
       }
-      gl_FragColor=vec4(sum/16.,1.);
+      // Reuse the highlight pyramid's alpha for mean log luminance.
+      gl_FragColor=vec4(sum/16.,log2(.006+max(0.,luminance/16.)));
+    }`)
+  const adjust = pass(`
+    uniform sampler2D previous;
+    uniform float elapsed;
+    void main(){
+      vec2 centre=vec2(.5);
+      vec2 dim=vec2(textureSize(blur,0));
+      float level=max(0.,log2(min(dim.x,dim.y))-2.);
+      float logL=mix(textureLod(blur,centre,14.).a,textureLod(blur,centre,level).a,.28);
+      float goal=clamp(-.245*(logL+3.25),-.42,.30);
+      float last=texture2D(previous,centre).r;
+      float decay=exp(-max(elapsed,0.)*(goal<last?4.0:1.45));
+      float ev=elapsed<0.||archive?0.:mix(goal,last,decay);
+      gl_FragColor=vec4(ev,0.,0.,1.);
     }`)
   // Interleave fixed strata across adjacent rays. Reconstruct at full resolution
   // using view-space depth so silhouette edges don't leak light into interiors.
@@ -87,9 +119,10 @@ export function post(renderer, target, key) {
       gl_FragColor=vec4(scatter*lengthM*.0036/64.,exp(-occ*.048),shine,d);
     }`)
   const resolve = pass(`
+    uniform sampler2D stops;
     vec3 tone(vec3 x){return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
     void main(){
-      vec2 p=v-.5;float r=dot(p,p);vec2 uv=clamp(.5+p*(.944+.212*r),.001,.999);
+      vec2 p=v-.5;float r=dot(p,p);vec2 uv=.5+p*(.942+.114*r);
       float d=z(uv);
       vec3 color=texture2D(frame,uv).rgb;
       color.r=texture2D(frame,uv+p*r*.002).r;
@@ -109,10 +142,14 @@ export function post(renderer, target, key) {
       if(archive) f=vec3(0.,1.,0.);
       vec3 b=vec3(0.);
       for(int i=1;i<=5;i++)b+=textureLod(blur,uv,float(i)).rgb;
-      color+=b*.046+f.r*vec3(1.,.46,.14)+f.b*vec3(1.34,.82,.4);
-      color*=exposure*(1.08-.95*r);
+      color+=b*vec3(.048,.041,.038)+f.r*vec3(1.,.46,.14)+f.b*vec3(1.34,.82,.4);
+      color*=exposure*exp2(texture2D(stops,vec2(.5)).r)*(1.08-.95*r);
       vec3 s=tone(max(color,vec3(0.)));
-      s=mix(s,vec3(dot(s,vec3(.2126,.7152,.0722))),.066);
+      float Y=dot(s,vec3(.2126,.7152,.0722));
+      s=mix(s,vec3(Y),.082+.085*smoothstep(.7,1.,Y));
+      // Sensor floor and fixed pattern noise. No animated grain on still views.
+      float noise=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))))-.5;
+      s=max(s+.003+noise*(.004+.009*Y),vec3(0.));
       if(hdr)s+=5.*(1.-exp(-max(color-.68,0.)*.16));
       gl_FragColor=vec4(hdr?sqrt(s/6.):pow(s,vec3(.45455)),1.);
     }`)
@@ -121,7 +158,7 @@ export function post(renderer, target, key) {
     renderer.setRenderTarget(destination)
     renderer.render(quad, camera)
   }
-  return function (camera, exposure, hdr, archive) {
+  return function (camera, exposure, hdr, archive, dt = 0) {
     uniforms.archive.value = archive
     const { width: w, height: h } = target
     bloom.setSize(Math.ceil(w / 4), Math.ceil(h / 4))
@@ -137,6 +174,14 @@ export function post(renderer, target, key) {
     uniforms.exposure.value = exposure
     uniforms.hdr.value = hdr
     draw(camera, bright, bloom)
+    // Re-encoding a print from HDR to SDR must not advance the sensor.
+    if (sample < 0 || dt > 0) {
+      uniforms.elapsed.value = sample < 0 ? -1 : dt
+      if (sample >= 0) uniforms.previous.value = meter[sample].texture
+      sample = (sample + 1) % 2
+      draw(camera, adjust, meter[sample])
+      uniforms.stops.value = meter[sample].texture
+    }
     draw(camera, integrate, air)
     draw(camera, resolve, null)
   }

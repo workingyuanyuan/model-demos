@@ -1,3 +1,12 @@
+import { contactShadows } from './contact'
+import { neighborhood } from './neighborhood'
+import { dripLine } from './eaves'
+import { umbrellas } from './umbrellas'
+import { occluders, sight } from './sight'
+import { doubleExposure } from './double'
+import { rainTracks } from './tracks'
+import { photoShop } from './photo'
+import { glazing } from './glazing'
 import { guide } from './guide'
 import { east } from './east'
 import { trim } from './trim'
@@ -50,13 +59,25 @@ async function run() {
   await stage(39, '布置夜市與河岸')
   west(tools)
   trim(tools)
+  neighborhood(tools)
+  await photoShop(tools)
+  umbrellas(tools)
+  const double = doubleExposure(tools, sound)
+  const solids = occluders(scene)
+  const windows = glazing(scene, low, solids)
   const mirrors = salonMirrors(scene, low)
   await stage(46, '整合街景模型')
+  const tracks = rainTracks(scene)
+  const contacts = contactShadows(scene, low)
   batch(scene)
+  const enclosure = sight(scene, solids)
   const story = ninth(scene, block, sound)
+  enclosure(story.stock, () => story.open === 0)
   blocks.push(story.gate)
   await stage(53, '計算日照與陰影')
-  const probes = await bake(scene, (fraction) => progress(56 + Math.floor(19 * fraction), '計算間接光照'))
+  const probes = await bake(scene, contacts, (fraction) =>
+    progress(56 + Math.floor(19 * fraction), '計算間接光照'),
+  )
   progress(75, '載入天空與表面紋理')
   const traffic = transit()
   scene.add(train, city.ferry, traffic.root, ...mirrors)
@@ -69,7 +90,8 @@ async function run() {
     minFilter: T.LinearMipmapLinearFilter,
   })
   progress(80, '準備雨後倒影')
-  const ground = await road(scene, reflected, city.ferry)
+  const runoff = dripLine(scene, sound)
+  const ground = await road(scene, reflected, city.ferry, probes, runoff.centres, traffic.lamps)
   const target = new T.WebGLRenderTarget(1, 1, {
     type: T.HalfFloatType,
     samples: low ? 0 : 4,
@@ -107,13 +129,15 @@ async function run() {
   addEventListener('resize', resize)
   $('#quality').onchange = resize
   resize()
-  const player = walk(camera, blocks, sound, ground, puddle)
+  const player = walk(camera, blocks, sound, ground, puddle, tracks)
   const showHint = guide()
+  const frustum = new T.Frustum()
+  const projection = new T.Matrix4()
   let last = performance.now(),
     time = 0,
     adapt = 1
   renderer.shadowMap.needsUpdate = true
-  let trainWasVisible = false
+  let trainCast = false
   const draw = (now) => {
     const dt = Math.min(0.1, (now - last) * 0.001)
     last = now
@@ -123,6 +147,7 @@ async function run() {
     traffic.update(time)
     player.locked = ['sealed', 'closing', 'unbound'].includes(story.phase)
     const inside = player.tick(dt, time)
+    double.update(dt, time, player, camera, story)
     story.update(dt, time, player, camera, blocks)
     jar.value = story.phase === 'collected'
     ground.runoff.value = story.runoff || 0
@@ -132,35 +157,57 @@ async function run() {
       key.target.position.x += dx
       renderer.shadowMap.needsUpdate = true
     }
-    sound.followBus(traffic.bus.position)
-    adapt = T.MathUtils.damp(adapt, 1 + inside * 0.94, 1.8, dt)
+    sound.followTraffic(traffic.vehicles)
+    if (!story.cut) runoff.update(time, dt, camera)
+    // Meter the doorway in view. The sensor recovers highlights more
+    // quickly than it gains sensitivity in the darker shelving aisles.
+    const facing = player.portalView
+    const targetEV = 1 + inside * (0.87 - 0.72 * facing)
+    adapt = T.MathUtils.damp(adapt, targetEV, targetEV < adapt ? 3.7 : 1.62, dt)
     const trainTime = (sound.elapsed % 72) - 10
     train.visible = trainTime >= 0 && trainTime < 15
     train.position.x = trainCenter(sound.elapsed) - 41
-    if (train.visible || trainWasVisible || story.changed) renderer.shadowMap.needsUpdate = true
-    trainWasVisible = train.visible
+    // Keep the last cast frame for clearing. An off-map train cannot
+    // change this 62 m shadow tile (49 m half-train plus skew and margin).
+    const casts = train.visible && Math.abs(trainCenter(sound.elapsed) - key.target.position.x) < 86
+    if (casts || trainCast || story.changed) renderer.shadowMap.needsUpdate = true
+    trainCast = casts
     camera.updateMatrixWorld()
     if (story.cut) {
       renderer.setRenderTarget(target)
       renderer.render(story.finale.scene, camera)
     } else {
       camera.layers.disable(2)
-      ground.reflect(renderer, camera, time)
+      camera.layers.disable(3)
+      const room = solids.interior(camera)
+      // A solid shop floor hides the street reflector behind the player.
+      // Shadow updates still need a full pass, even when looking inward.
+      const outside =
+        !room ||
+        renderer.shadowMap.needsUpdate ||
+        frustum
+          .setFromProjectionMatrix(
+            projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+          )
+          .intersectsBox(room.opening)
+      ground.reflect(renderer, camera, time, outside)
+      if (outside) windows(renderer, camera, room)
       if (Math.abs(player.z - 15.5) < 4.3 && player.x < -3.4 && player.x > -12.3) camera.layers.enable(2)
       renderer.setRenderTarget(target)
       renderer.render(scene, camera)
     }
-    finish(camera, adapt * story.fade, !!hdr, story.cut)
+    finish(camera, adapt * story.fade, !!hdr, story.cut, dt)
     if (hdr && !hdr.present(screen)) {
       fallback()
       finish(camera, adapt * story.fade, false, story.cut)
     }
-    if (story.pending >= 0) {
+    if (story.pending >= 0 || !double.exposed) {
       // HDR uses a packed intermediate. Take a single SDR print for the album.
       if (hdr) finish(camera, adapt * story.fade, false, story.cut)
-      story.develop(screen)
+      if (story.pending >= 0) story.develop(screen)
+      if (!double.exposed) double.expose(screen)
     }
-    showHint(player, story)
+    showHint(player, story, double)
     requestAnimationFrame(draw)
   }
   await stage(85, '準備繪製街景')
@@ -173,6 +220,9 @@ async function run() {
   if (import.meta.env.DEV)
     window.studio = {
       THREE: T,
+      solids,
+      double,
+      tracks,
       camera,
       player,
       sound,

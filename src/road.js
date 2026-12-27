@@ -1,3 +1,4 @@
+import { eaves } from './eaves'
 import { repairs } from './paving'
 import { outdoor } from './light'
 import { machines } from './layout'
@@ -39,11 +40,35 @@ function heights() {
   return t
 }
 const wet = heights()
+// The upper surface of each raised pavement, shared by the road material
+// and sole contacts. Only the wetter joints and hollows splash underfoot.
+// [left, right, start, end, height] in metres.
+const walks = [
+  [-166.5, 166.5, 30.545, 34.335, 0.04],
+  [-5.25, -2.66, -26, -11, 0.0305],
+  [-5.25, -2.66, -3, 19, 0.0305],
+  [2.66, 4, 0, 8, 0.0305],
+  [2.66, 5, 8, 23, 0.0305],
+]
+// Permeable footways around the play lot and the festival rest areas.
+// Keep the walker's splash threshold and the shader regions in sync.
+const courts = [
+  [14.88, 29.76, 4.32, 23.52],
+  [-80.64, -48.48, 7.68, 30.54],
+  [-129.6, -94.56, 15.36, 30.54],
+]
+const courtyard = courts.map(([l, r, b, f]) => `(q.x>${l} && q.x<${r} && q.y>${b} && q.y<${f})`).join(' || ')
 export function puddle(x, z) {
   // Shear the wetness coordinates away from the main street.
   const drift = Math.sign(x) * Math.max(Math.abs(x) - 5, 0)
   const i = Math.floor((x + 0.052 * drift) * 64) & 1023,
     j = Math.floor((z + 0.271 * drift) * 64) & 1023
+  if (walks.some(([l, r, b, f]) => x >= l && x <= r && z >= b && z <= f)) {
+    if ((Math.abs(z - 33.81) < 0.15 && Math.abs(x) < 137.7) || (Math.abs(x) < 0.15 && z < 33.66)) return false
+    if (z > 30.5 && eaves.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < 0.021)) return true
+    const edge = z > 30.5 ? Math.abs(z - 31.16) : Math.abs(Math.abs(x) - 2.83)
+    return wet.image.data[i + j * 1024] > 153 - 19 * Math.max(0, 1 - edge * 3.2)
+  }
   const paved =
     (Math.abs(x - 24.3) < 2.87 && Math.abs(z - 10.2) < 2.87) ||
     (Math.abs(x + 25) < 3.86 && Math.abs(z - 15) < 2.48) ||
@@ -53,9 +78,15 @@ export function puddle(x, z) {
     (Math.abs(x + 21.85) < 1.325 && Math.abs(z - 0.4) < 2.215) ||
     machines.some(([mx, mz]) => Math.abs(x - mx + 0.31) < 1.085 && Math.abs(z - mz - 0.147) < 0.54) ||
     (Math.abs(x + 18) < 2.57 && Math.abs(z - 15.06) < 1.29)
-  return !(x > 5 && x < 24 && z < 0 && z > -28) && !paved && z > -40.6 && wet.image.data[i + j * 1024] > 125
+  const court = courts.some(([l, r, b, f]) => x > l && x < r && z > b && z < f)
+  return (
+    !(x > 5 && x < 24 && z < 0 && z > -28) &&
+    !paved &&
+    z > -40.6 &&
+    wet.image.data[i + j * 1024] > (court ? 158 : 125)
+  )
 }
-export async function road(scene, target, ferry) {
+export async function road(scene, target, ferry, probes, drains, lamps) {
   const asphalt = await new T.TextureLoader().loadAsync(asset('asphalt.webp'))
   asphalt.wrapS = asphalt.wrapT = T.RepeatWrapping
   asphalt.anisotropy = 8
@@ -67,7 +98,11 @@ export async function road(scene, target, ferry) {
   const material = new T.MeshStandardMaterial({ roughness: 1 })
   material.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, {
+      drains: { value: drains },
+      lamps: { value: lamps },
       mirror: { value: target.texture },
+      blockLight: { value: probes.city },
+      streetLight: { value: probes.street },
       repair: { value: repair },
       project: { value: matrix },
       vessel: { value: ferry.position },
@@ -79,6 +114,9 @@ export async function road(scene, target, ferry) {
     })
     s.fragmentShader =
       `uniform sampler2D wet,asphalt,mirror,repair;
+  uniform vec4 lamps[${lamps.length}];
+  uniform vec3 drains[${eaves.length}];
+  uniform highp sampler3D blockLight,streetLight;
   uniform mat4 project; uniform float time,runoff; uniform vec3 foot,vessel;
   float ring(vec2 p,float age){
     float r=length(p)-age*.56;
@@ -117,6 +155,7 @@ export async function road(scene, target, ferry) {
     bool garden=q.x>5. && q.x<24. && q.y<0. && q.y> -28.;
     bool market=q.x< -50. && abs(q.y+4.5)<3.6;
     bool plaza=q.x>78. && q.y> -16. && q.y<20.;
+    bool court=${courtyard};
     float gloss=0.;
     if(garden || market || plaza){
       // Fired brick, large granite flags and staggered sandstone respectively.
@@ -135,6 +174,21 @@ export async function road(scene, target, ferry) {
       diffuseRoad=mix(stone*(.62+1.48*a+1.12*b+.36*(wear-.48)+.2*bevel),stone*.23,joint);
       pool*=garden?.39+.61*joint:1.-.44*bevel;
       gloss=.13*id-.46*joint;
+    }else if(court){
+      // Larger, more porous flags. Shell aggregate remains diffuse even
+      // beside the puddles. Narrow, darker bands outline each tree walk.
+      vec2 cell=q/vec2(.48,.24);
+      cell.x+=.5*mod(floor(cell.y),2.);
+      vec2 gap=(.5-abs(fract(cell)-.5))*vec2(.48,.24);
+      float seam=min(gap.x,gap.y)+.012*(b-.14);
+      float joint=(1.-smoothstep(.002,.008+.24*footprint,seam))*nearDetail;
+      float id=texture2D(wet,(floor(cell)+.5)*.023).r;
+      vec3 slab=q.x>0.?vec3(.227,.201,.163):vec3(.206,.142,.109);
+      if(mod(floor(cell.y),10.)==0.) slab*=.72;
+      float sat=h+.052*joint-.147*(a-.14);
+      pool=smoothstep(.564,.709,sat);
+      diffuseRoad=slab*(.43+a+1.03*b+.34*id+.14*wear)*(1.-.54*joint)*(1.-.52*pool);
+      gloss=-.24+.29*pool-.17*joint;
     }else if(q.y> -40.6){
       vec2 mend=texture2D(repair,q/12.+.5+vec2(.015*(b-.14),.009*(a-.14))).rg;
       float tracks=abs(abs(q.x+.11*sin(q.y*.55))-.78);
@@ -145,11 +199,59 @@ export async function road(scene, target, ferry) {
       diffuseRoad*=1.-(1.-max(man,stripe))*(.65*mend.r+.38*mend.g);
       gloss=(.34*wheel+.22*mend.r-.24*mend.g-.14*fines)*(1.-man);
     }
-    vec4 c=project*vec4(P,1.);
+    // Concrete pavers retain a wet sheen. Rain falling from the eaves
+    // darkens the joints, especially along the line under the canopy lip.
+    bool pavement=P.y>.024;
+    float jointWet=0.;
+    vec2 fromEave=vec2(0.);
+    float glint=0.;
+    if(q.y> -46.){
+      bool city=abs(q.x)>13. || q.y>23.4 || q.y< -29.;
+      vec4 bounce=city ?
+        texture(blockLight,(P+vec3(148.,1.04,52.))/vec3(296.,16.,100.)):
+        texture(streetLight,(P+vec3(14.,.32,30.))/vec3(28.,12.,54.));
+      // Occluded asphalt still receives skylight and reflected sun.
+      outgoingLight+=bounce.rgb*1.5+vec3(.065,.073,.095)+vec3(.39,.46,.63)*bounce.a;
+    }
+    if(pavement){
+      bool avenue=q.y>30.5;
+      vec2 block=avenue?(q-vec2(.9,30.545))/vec2(.30,.316):q/vec2(.33,.50);
+      if(!avenue)block.y+=.5*mod(floor(block.x),2.);
+      vec2 border=.5-abs(fract(block)-.5);
+      float edge=min(border.x,border.y);
+      float bevel=(1.-smoothstep(.009,.034+.56*footprint,edge+.01*(wear-.48)))*nearDetail;
+      float seam=(1.-smoothstep(.002,.012+.72*footprint,edge))*nearDetail;
+      float id=fract(sin(dot(floor(block),vec2(9.73,76.19)))*4237.2);
+      float fall=avenue?abs(q.y-31.16):abs(abs(q.x)-2.83);
+      float drip=max(0.,1.-fall*3.2);
+      jointWet=seam*.8+bevel*.17;
+      float sat=h+.0745*drip+.066*jointWet-.12*(a-.14);
+      if(avenue && q.y<31.74){
+        for(int i=0;i<${eaves.length};i++){
+          vec2 offset=q-drains[i].xy;
+          float r2=dot(offset,offset);
+          if(r2<.17){
+            sat+=.41*(1.-smoothstep(.013,.096,r2+.044*(a-.14)));
+            float slope=ring(offset,drains[i].z*1.4)*(1.-smoothstep(.022,.102,r2));
+            fromEave+=.52*normalize(offset+1.e-5)*slope;
+            glint=.093*slope*slope;
+          }
+        }
+      }
+      pool=smoothstep(.535,.673,sat);
+      vec3 cement=mix(vec3(.19,.17,.15),vec3(.32,.31,.29),.4+.36*id+.17*wear);
+      diffuseRoad=cement*(.79+.94*a+.66*b+.44*(wear-.48)+.13*bevel-.68*seam)
+                    *(1.-.61*pool)*(1.-.43*smoothstep(.34,.72,sat));
+      gloss=.48*pool-.24*seam-.16*id;
+      man=0.;
+    }
+    // The virtual eye is reflected in the asphalt at y=0. Flip the
+    // small slab offset as well, to avoid sliding at pavement joints.
+    vec4 c=project*vec4(P.x,-P.y,P.z,1.);
     vec2 uv=c.xy/c.w*.5+.5;
     vec2 grad=vec2(texture2D(asphalt,q*.39+.003).r-a,texture2D(asphalt,q*.39-.003).r-a);
     vec2 wave=vec2(texture2D(wet,q*.21+time*.003).r,texture2D(wet,q*.37-time*.004).r)-.48;
-    vec2 ripple=normalize(q-foot.xy+1.e-5)*ring(q-foot.xy,time-foot.z);
+    vec2 ripple=fromEave+normalize(q-foot.xy+1.e-5)*ring(q-foot.xy,time-foot.z);
     // Residual drops from utility lines disturb small patches of standing water.
     vec2 cell=floor(q*1.25);
     float seed=fract(sin(dot(cell,vec2(12.9898,78.233)))*43758.5453);
@@ -162,6 +264,10 @@ export async function road(scene, target, ferry) {
     delta.y*=2.;
     delta+=man*(metal-.55)*.06;
     float lod=mix(3.65-gloss*1.75,.36,pool)+.45*(.5-h);
+    if(pavement){
+      delta*=.64+jointWet;
+      lod=mix(3.6,1.05,pool)+.65*jointWet;
+    }
     float wake=0.;
     if(q.y< -46.){
       vec2 swell=texture2D(wet,q*vec2(.012,.093)+time*vec2(.003,.014)).rr-.5;
@@ -186,7 +292,30 @@ export async function road(scene, target, ferry) {
     }
     float fresnel=pow(1.-max(0.,V.y),4.);
     float weight=mix(.105+.26*h+.17*gloss,.94,pool)*(.18+.80*fresnel);
+    if(pavement)weight=mix(.016,.072,pool)+fresnel*(.105+.575*pool);
+    if(court)weight=mix(.014,.073,pool)+fresnel*(.073+.64*pool);
     outgoingLight=outgoingLight*diffuseRoad*(1.-weight)+refl*weight;
+    // The mirror already provides the specular image of each headlamp.
+    // Add only diffuse illumination where its beam meets the roadway.
+    if(q.y>34.36&&q.y<42.64){
+      float light=0.;
+      for(int i=0;i<${lamps.length};i++){
+        vec4 beam=lamps[i];
+        float dx=(q.x-beam.x)*beam.z;
+        if(dx<=0.||dx>=21.)continue;
+        float dz=q.y-beam.y;
+        float spread=.22+.185*dx;
+        vec2 offset=(dz+vec2(-beam.w,beam.w))/spread;
+        float lobes=dot(exp(-offset*offset),vec2(1.));
+        float lampY=beam.w>.85?.87:.662;
+        float d2=dx*dx+dz*dz+lampY*lampY;
+        float incidence=lampY*inversesqrt(d2);
+        float cone=smoothstep(.57,3.75,dx)*(1.-smoothstep(12.,21.,dx));
+        light+=lobes*incidence*cone*42./d2;
+      }
+      outgoingLight+=light*vec3(1.,.861,.653)*diffuseRoad*(1.-weight);
+    }
+    outgoingLight+=glint*vec3(.78,.87,1.);
     if(q.y< -46.)outgoingLight=vec3(.014,.035,.052)+refl*(.26+.56*fresnel)+wake*(.04+.4*a)*vec3(.83,.88,.94);
     #include <opaque_fragment>
   `,
@@ -195,6 +324,19 @@ export async function road(scene, target, ferry) {
   const ground = new T.Mesh(new T.PlaneGeometry(340, 340), material)
   ground.rotation.x = -Math.PI / 2
   ground.receiveShadow = true
+  for (const [l, r, b, f, y] of walks) {
+    // Keep the 4 cm fascia from becoming a single 333 m sliver. That
+    // shape can lose depth precision at grazing angles behind the counter.
+    const slab = new T.Mesh(
+      new T.BoxGeometry(r - l, f - b, y, Math.ceil((r - l) / 2), Math.ceil((f - b) / 2)),
+      material,
+    )
+    // Ground uses local XY. Hide its children in the same mirror pass so
+    // that a ray cannot hit the underside of its own reflecting slab.
+    slab.position.set((l + r) / 2, -(f + b) / 2, y / 2)
+    slab.receiveShadow = true
+    ground.add(slab)
+  }
   scene.add(ground)
   const mirror = new T.PerspectiveCamera(),
     v = new T.Vector3()
@@ -203,8 +345,10 @@ export async function road(scene, target, ferry) {
     splash(x, z) {
       foot.value.set(x, z, time.value)
     },
-    reflect(renderer, camera, t) {
+    reflect(renderer, camera, t, visible = true) {
       time.value = t
+      ground.visible = visible
+      if (!visible) return
       mirror.copy(camera)
       mirror.position.y *= -1
       mirror.up.set(0, 1, 0).applyQuaternion(camera.quaternion)

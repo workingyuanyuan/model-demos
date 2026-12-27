@@ -1,5 +1,8 @@
+import { wallUnit } from './props'
+
 // Two offset lanes meet at the middle row of utility poles.
 export function eastQuarter({
+  scene,
   plantBed,
   white,
   box,
@@ -100,8 +103,8 @@ export function eastQuarter({
           part(u, base + 2.38 - height, 0.14, a + 0.13, 0.078, 0.29, trim)
           if (!j || lit) part(u, base + 2.04, 0.12, a, 0.042, 0.055, steel)
           if (!j && !entry && i === 0) {
-            part(u, 0.68, 0.21, 0.94, 0.67, 0.42, cream)
-            for (let k = -3; k <= 3; k++) part(u, 0.68 + k * 0.074, 0.43, 0.73, 0.027, 0.025, steel)
+            const facing = side ? (sign * Math.PI) / 2 : sign > 0 ? 0 : Math.PI
+            wallUnit(scene, X(u, 0.21), 0.68, Z(u, 0.21), facing, 0.21)
             block(X(u, 0.21), Z(u, 0.21), side ? 0.42 : 0.94, side ? 0.94 : 0.42)
           }
         }

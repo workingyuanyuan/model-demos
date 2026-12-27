@@ -1,3 +1,5 @@
+import { applyPalette } from './palette'
+import { darkrooms } from './layout'
 import { surfaceTexture, finishOf, applyFinish } from './surfaces'
 import { asset } from './assets'
 import * as T from 'three'
@@ -25,7 +27,13 @@ export async function light(scene, probes, low, jar) {
       side: T.BackSide,
       depthWrite: false,
       vertexShader: `varying vec3 ray;
-  void main(){ray=position;gl_Position=projectionMatrix*viewMatrix*vec4(cameraPosition+position,1.);}`,
+  void main(){
+    ray=position;
+    gl_Position=projectionMatrix*viewMatrix*vec4(cameraPosition+position,1.);
+    // Project the sky behind the farthest road surface, including the
+    // tunnel portals in the east and west looking parallel to the kerb.
+    gl_Position.z=gl_Position.w;
+  }`,
       fragmentShader: `uniform sampler2D image; uniform vec3 sun;uniform bool jar; varying vec3 ray;
   // Blend four horizon views before each projection reaches its edges.
   // The cap uses a planar chart around the zenith with no angular singularity.
@@ -53,6 +61,10 @@ export async function light(scene, probes, low, jar) {
     float r=length(d-sun);
     c*=vec3(1.5,1.65,1.9)+vec3(2.6,1.64,1.1)*exp(-r*3.);
     c+=vec3(1.,.42,.095)*(.022/(.012+r*r)*exp(-r*3.)+82.*(1.-smoothstep(.0105,.0125,r)));
+    // Near the horizon the same mist that veils the last row of houses
+    // also masks the join between the sky and the road at the far plane.
+    vec3 air=vec3(.47,.45,.53)+vec3(1.34,.55,.12)*pow(max(dot(d,sun),0.),16.);
+    c=mix(air,c,smoothstep(-.006,.087,d.y));
     if(jar){
       // After the cut the sky itself has the glints and brass cap of a display globe.
       vec3 R=reflect(d,normalize(d+vec3(.17,.15,-.3)));
@@ -84,21 +96,43 @@ export async function light(scene, probes, low, jar) {
   light.shadow.normalBias = 0.016
   scene.add(light)
   scene.fog = new T.FogExp2(0xffc79e, 0.0095)
+  // Pack the separate shop volumes along Z. The margin keeps the two
+  // neighbouring trilinear samples inside the same tile at either edge.
+  const rooms = darkrooms
+    .map(
+      ([, x], i) => `
+    if(abs(p.x - ${x.toFixed(2)})<5.6 && abs(p.z-28.)<5.6 && p.y<5.7){
+      vec3 local=(p+n*.28-vec3(${x.toFixed(2)},0.,28.))/vec3(12.,6.,12.)+vec3(.5,0.,.5);
+      float edge=max(max(abs(local.x-.5),abs(local.z-.5)),local.y-.5);
+      local.z=(local.z+${i}.0)/${darkrooms.length}.0;
+      bounce=mix(bounce,texture(roomGI,local),1.-smoothstep(.36,.47,edge));
+      // Approximate the soft strip lights as two finite ceiling sources.
+      vec3 L=vec3(1.65-abs(p.x - ${x.toFixed(2)}),3.03-p.y,clamp(p.z,25.7,29.6)-p.z);
+      float hood=smoothstep(24.8,25.,p.z)*(1.-smoothstep(30.42,31.3,p.z))*(1.-smoothstep(3.,3.35,p.y));
+      hood*=1.-smoothstep(${(darkrooms[i][3] / 2 - 0.23).toFixed(2)},${(darkrooms[i][3] / 2).toFixed(2)},abs(p.x - ${x.toFixed(2)}));
+      L.x*=sign(p.x - ${x.toFixed(2)});
+      bounce.rgb+=vec3(.42,.335,.225)*hood*(.28+.72*max(dot(n,normalize(L+1.e-5)),0.))/(1.+dot(L,L)*.46);
+    }`,
+    )
+    .join('\n')
   const patched = new Set()
   scene.traverse((o) => {
     const m = o.material
     if (!m?.isMeshStandardMaterial || patched.has(m)) return
     patched.add(m)
     const setup = m.onBeforeCompile
-    const finish = finishOf(m)
-    const variant = m.customProgramCacheKey() + !!m.userData.indoor + !!finish
+    const finish = m.userData.palette || finishOf(m)
+    const variant = m.customProgramCacheKey() + !!m.userData.indoor + !!finish + !!m.userData.palette
     m.customProgramCacheKey = () => 'district-' + variant
     m.onBeforeCompile = (s) => {
       setup.call(m, s)
+      if (m.userData.palette) applyPalette(s)
       if (finish) applyFinish(s, finishMap, finish, m.userData.indoor)
-      s.uniforms.gi = { value: probes }
+      s.uniforms.gi = { value: probes.street }
+      s.uniforms.cityGI = { value: probes.city }
+      s.uniforms.roomGI = { value: probes.interiors }
       s.fragmentShader =
-        'uniform highp sampler3D gi;\n' +
+        'uniform highp sampler3D gi,cityGI,roomGI;\n' +
         s.fragmentShader
           .replace('#include <lights_fragment_begin>', m.userData.indoor ? indoor : outdoor)
           .replace(
@@ -110,8 +144,13 @@ export async function light(scene, probes, low, jar) {
     vec3 uvw=(p+n*.32+vec3(14.,0.,30.))/vec3(28.,12.,54.);
     vec4 bounce=texture(gi,uvw);
     float fade=smoothstep(.44,.52,max(abs(uvw.z-.5),abs(uvw.x-.5)));
-    float openSky=mix(bounce.a,.61,fade);
-    bounce.rgb*=1.-fade;
+    vec3 block=(p+n*1.04+vec3(148.,0.,52.))/vec3(296.,16.,100.);
+    vec4 area=texture(cityGI,block);
+    float high=smoothstep(.74,1.,block.y);
+    area=mix(vec4(area.rgb*.76,.09+.86*area.a),vec4(0.,0.,0.,.76),high);
+    bounce=mix(bounce,area,max(fade,smoothstep(.77,.99,uvw.y)));
+    ${rooms}
+    float openSky=bounce.a;
     irradiance+=PI*(bounce.rgb*2.+vec3(.035,.045,.07)+vec3(.54,.68,1.)*openSky*(.75+.33*n.y));
     radiance+=vec3(.31,.39,.55)*(.18+openSky);
    `,
@@ -120,9 +159,14 @@ export async function light(scene, probes, low, jar) {
             '#include <fog_fragment>',
             `
     vec3 V=normalize(p-cameraPosition);
-    float f=1.-exp(-pow(.0074*vFogDepth,2.));
+    // Use path length, so a distant wall does not change colour on
+    // a pan. Above the humid street, approximate the path average of
+    // a thin ground layer plus a persistent high-altitude haze.
+    float airMass=.55+.45/(1.+.0625*max(0.,p.y-2.));
+    float depth=.0074*length(vViewPosition)*airMass;
+    float f=1.-exp(-depth*depth);
     float glow=pow(max(dot(V,vec3(-.064,.148,-.987)),0.),16.);
-    gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.47,.45,.53)+vec3(1.34,.55,.12)*glow,f)+vec3(1.,.41,.09)*glow*min(.5,.004*vFogDepth);
+    gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.47,.45,.53)+vec3(1.34,.55,.12)*glow,f)+vec3(1.,.41,.09)*glow*min(.5,.004*length(vViewPosition));
    `,
           )
     }

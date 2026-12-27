@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { openPage } from './test-page.mjs'
+import { openPage, manualFrames } from './test-page.mjs'
 
 const cellsPerMeter = 10
 const playerRadius = 0.215
@@ -56,8 +56,9 @@ export function reachableArea(blocks, spawn) {
 async function checkAreaAndMovement() {
   const { browser, page, errors } = await openPage({ hasTouch: true, reducedMotion: 'reduce' })
   try {
+    await manualFrames(page)
     await page.goto(process.argv[2] || 'http://localhost:5173/')
-    await page.waitForFunction(() => window.studio, null, { timeout: 60000 })
+    await page.waitForFunction(() => window.studio && window.nextFrame, null, { timeout: 180000 })
     const { blocks, spawn } = await page.evaluate(() => {
       const { x, z } = studio.player
       return { blocks: studio.blocks, spawn: { x, z } }
@@ -74,7 +75,7 @@ async function checkAreaAndMovement() {
     )
 
     await page.tap('canvas', { position: { x: 320, y: 200 } })
-    await page.waitForFunction(() => studio.sound.ctx?.state === 'running', null, { timeout: 40000 })
+    await page.waitForFunction(() => studio.sound.ctx?.state === 'running', null, { timeout: 180000 })
     const motion = await page.evaluate(() => {
       const { player, camera, sound, renderer } = studio
       const spawn = { x: player.x, z: player.z }

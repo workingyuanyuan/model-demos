@@ -1,14 +1,17 @@
-import { openPage } from './test-page.mjs'
+import { openPage, manualFrames } from './test-page.mjs'
 import assert from 'node:assert/strict'
 import { lots } from './src/layout.js'
 
 const { browser: b, page: p, errors } = await openPage()
 try {
+  await manualFrames(p)
   await p.goto(process.argv[2] || 'http://localhost:5173/')
-  await p.waitForFunction(() => window.studio, null, { timeout: 60000 })
+  await p.waitForFunction(() => window.studio && window.nextFrame, null, { timeout: 180000 })
   await p.mouse.click(320, 200)
-  await p.waitForFunction(() => studio.sound.buffers.size === 19 && studio.sound.bus != null, null, {
-    timeout: 40000,
+  await p.waitForFunction(() => studio.sound.buffers.size === 19)
+  await p.evaluate(() => nextFrame(performance.now()))
+  await p.waitForFunction(() => studio.sound.buffers.size === 19 && studio.sound.engines?.size === 4, null, {
+    timeout: 180000,
   })
   // Run fixed simulation steps through actual key handlers to cover the entire
   // circuit quickly. Suppress the burst of audio from fast-forwarding footsteps.

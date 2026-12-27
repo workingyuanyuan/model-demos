@@ -9,7 +9,18 @@ export const lots = [
   ['records', 5, 11.75, 'レコード', 1, 1],
   ['ramen', 5, 19.25, '中華そば', 2, 2],
 ]
+// South-facing units store width and depth after their doorway coordinates.
+export const darkrooms = [
+  ['photo', 21, 30.45, 7.2, 5.65],
+  ['westPrint', -87, 30.45, 6, 5.7],
+  ['eastPrint', 76, 30.45, 3.6, 5.3],
+]
+export function inward(room, x, z) {
+  return typeof room[3] === 'number' ? room[2] - z : (x - room[1]) * Math.sign(room[1])
+}
 export function roomAt(x, z) {
+  const south = darkrooms.find(([, cx, cz, w, d]) => Math.abs(x - cx) < w / 2 && z <= cz + 0.12 && z > cz - d)
+  if (south) return south
   if (x > 3.86 && x < 11.05 && Math.abs(z + 3.65) < 2.76) return ['ninth', 4, -3.65]
   return lots.find(
     ([id, front, mid]) =>
@@ -19,8 +30,11 @@ export function roomAt(x, z) {
   )
 }
 
+export const floorHeight = (id) =>
+  ({ cafe: 0.025, photo: 0.045, westPrint: 0.044, eastPrint: 0.044, ninth: 0.058 })[id] || 0.04
+
 export function flooring(id) {
-  return ['barber', 'laundry', 'ramen', 'produce'].includes(id) ? 'tile' : 'wood'
+  return ['barber', 'laundry', 'ramen', 'produce', 'photo', 'eastPrint'].includes(id) ? 'tile' : 'wood'
 }
 
 // Place the two cabinets on concrete aprons against external masonry walls.

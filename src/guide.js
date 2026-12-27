@@ -7,6 +7,7 @@ export function guide() {
     album = $('#album')
   const hints = $('#hints'),
     shoot = $('#shoot')
+  let reviewed = 0
   let previous,
     hideAt = 0
   const coarse = matchMedia('(pointer:coarse)').matches
@@ -43,8 +44,9 @@ export function guide() {
     }
     if (story.phase === 'mirror') print('hint')
   }
-  return (p, story) => {
-    const { phase, count, progress } = story
+  return (p, story, double) => {
+    const { phase, count } = story
+    const { aimed, progress } = double?.aimed ? double : story
     const playing =
       p.started &&
       !['closing', 'sealed', 'collected', 'opening', 'striking', 'unbound', 'watched'].includes(phase)
@@ -56,17 +58,36 @@ export function guide() {
       if (!playing || ['street', 'workshop', 'wound', 'collection', 'invert'].includes(phase)) hideAt = 0
       if (playing) display(story)
     }
-    if (story.aimed) hideAt = 0
-    album.hidden = !playing
-    shoot.hidden = !playing
+    if (aimed) hideAt = 0
+    // The last copy lives on its own sheet. Keep the original clues,
+    // counters and automatic reveals independent of the new exposure.
+    const canReview = double?.copies > 0 && (playing || phase === 'watched' || phase === 'collected')
+    album.hidden = !playing && !canReview
+    if (album.hidden) p.review = false
+    if (double?.copies) {
+      const photo = double.latest
+      if (!photo.isConnected) {
+        photo.id = 'contact'
+        photo.setAttribute('aria-label', '雨音写真機店的最後一張相片')
+        document.body.append(photo)
+      }
+      photo.hidden = !(canReview && p.review)
+      if (!photo.hidden && double.exposed) reviewed = double.copies
+    }
+    const fresh = canReview && double.exposed && double.copies > reviewed && hints.checked
+    const repeat = double?.selected === 3 && double.ready && double.exposed && double.copies > 0
+    album.classList.toggle('unseen', fresh)
+    album.setAttribute('aria-label', fresh ? '翻看圖卡和新相片' : '翻看圖卡')
+    shoot.setAttribute('aria-label', repeat ? '重拍' : '互動')
+    shoot.hidden = !playing && !double?.aimed
     bar.hidden = !playing || !(p.review || (hints.checked && performance.now() < hideAt))
     bar.classList.toggle('raised', !!p.review)
     album.setAttribute('aria-pressed', String(!!p.review))
-    ring.hidden = !playing || !story.aimed || !hints.checked
+    ring.hidden = p.review || (!playing && !double?.aimed) || !aimed || !hints.checked
     if (!ring.hidden) {
       ring.classList.toggle('ready', progress >= 1)
       ring.style.setProperty('--size', 9 - 3 * progress + 'px')
-      ring.textContent = coarse ? '' : 'E'
+      ring.textContent = repeat ? (coarse ? '重拍' : 'E 重拍') : coarse ? '' : 'E'
     }
   }
 }

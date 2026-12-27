@@ -4,7 +4,7 @@ import { openPage } from './test-page.mjs'
 const { browser, page, errors } = await openPage()
 try {
   await page.goto(process.argv[2] || 'http://localhost:5173/')
-  await page.waitForFunction(() => window.studio, null, { timeout: 60000 })
+  await page.waitForFunction(() => window.studio, null, { timeout: 180000 })
 
   const result = await page.evaluate(async () => {
     const { Box3, Matrix4, Triangle } = studio.THREE
@@ -70,6 +70,11 @@ try {
     const taxi = movers.find(({ root }) => root.name === 'taxi')
     const busFrame = new Box3()
     const taxiFrame = new Box3()
+    const truck = movers.find(({ root }) => root.name === 'truck')
+    const van = movers.find(({ root }) => root.name === 'florist')
+    const truckFrame = new Box3()
+    const vanFrame = new Box3()
+    let minDeliveryGap = Infinity
     let minBusTaxiGap = Infinity
     for (let frame = 0; frame <= 8400; frame++) {
       const time = frame * 0.025
@@ -90,25 +95,27 @@ try {
           for (const edge of [low, high]) {
             update(edge)
             record(mover)
-            checkBusTaxi()
+            checkBothLanes()
           }
           update(time)
         }
         record(mover)
         previousX[i] = x
       }
-      checkBusTaxi()
+      checkBothLanes()
     }
 
-    function checkBusTaxi() {
+    function checkBothLanes() {
       bus.bounds(busFrame)
       taxi.bounds(taxiFrame)
-      const a = busFrame
-      const b = taxiFrame
-      const gap = Math.max(
-        ...['x', 'y', 'z'].map((axis) => Math.max(b.min[axis] - a.max[axis], a.min[axis] - b.max[axis])),
-      )
-      minBusTaxiGap = Math.min(minBusTaxiGap, gap)
+      truck.bounds(truckFrame)
+      van.bounds(vanFrame)
+      const gap = (a, b) =>
+        Math.max(
+          ...['x', 'y', 'z'].map((axis) => Math.max(b.min[axis] - a.max[axis], a.min[axis] - b.max[axis])),
+        )
+      minBusTaxiGap = Math.min(minBusTaxiGap, gap(busFrame, taxiFrame))
+      minDeliveryGap = Math.min(minDeliveryGap, gap(truckFrame, vanFrame))
     }
 
     const sweeps = Object.fromEntries(movers.map(({ root, sweep }) => [root.name || 'ferry', sweep]))
@@ -183,6 +190,7 @@ try {
       trainStates,
       wrapCounts,
       minBusTaxiGap,
+      minDeliveryGap,
       routes: inspections.map(({ name, box, count, collisions }) => ({
         name,
         count,
@@ -194,19 +202,27 @@ try {
   })
   assert.deepEqual(errors, [])
   assert.deepEqual(result.trainStates, [false, true, true, false])
-  assert.equal(result.wrapCounts.length, 4)
+  assert.equal(result.wrapCounts.length, 5)
   assert.ok(
     result.wrapCounts.every((count) => count > 0),
     JSON.stringify(result.wrapCounts),
   )
   assert.ok(Number.isFinite(result.minBusTaxiGap) && result.minBusTaxiGap > 0, JSON.stringify(result))
-  assert.deepEqual(result.routes.map(({ name }) => name).sort(), ['bus', 'ferry', 'taxi', 'train', 'truck'])
+  assert.ok(Number.isFinite(result.minDeliveryGap) && result.minDeliveryGap > 0, JSON.stringify(result))
+  assert.deepEqual(result.routes.map(({ name }) => name).sort(), [
+    'bus',
+    'ferry',
+    'florist',
+    'taxi',
+    'train',
+    'truck',
+  ])
   for (const { name, count } of result.routes)
     assert.ok(count > 0, `No nearby static triangles checked for ${name}`)
   const collisions = result.routes.filter((route) => route.collisions.length)
   assert.ok(!collisions.length, JSON.stringify(collisions))
   console.log(
-    `All five routes clear of static geometry. Minimum bus/taxi gap: ${result.minBusTaxiGap.toFixed(2)} m.`,
+    `All six routes clear. Bus/taxi gap ${result.minBusTaxiGap.toFixed(2)} m. Van/truck gap ${result.minDeliveryGap.toFixed(2)} m.`,
   )
 } finally {
   await browser.close()

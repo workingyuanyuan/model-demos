@@ -8,12 +8,12 @@ export function transit() {
   const root = new T.Group()
   const traffic = []
   const pi = Math.PI
-  const metal = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.21, metalness: 0.42 })
+  const metal = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.308, metalness: 0.34 })
   const matte = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.79 })
   const glass = new T.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.08,
-    metalness: 0.29,
+    roughness: 0.212,
+    metalness: 0.22,
     transparent: true,
     opacity: 0.48,
     depthWrite: false,
@@ -43,13 +43,14 @@ export function transit() {
   function vehicle(type, length, width, radius, axles, lane, sign, phase) {
     const bus = type === 'bus',
       truck = type === 'truck',
+      van = type === 'florist',
       taxi = type === 'taxi'
     const body = new T.Group(),
       wheels = []
     body.name = type
     const l = length / 2,
       b = width / 2
-    const paint = bus ? mint : truck ? ivory : black
+    const paint = bus ? mint : truck ? ivory : van ? 0x205855 : black
     const bins = new Map()
     function add(geometry, color, x, y, z, material = metal, rz = 0, rx = 0, ry = 0) {
       let geo = geometry.index ? geometry.toNonIndexed() : geometry
@@ -119,9 +120,12 @@ export function transit() {
           add(new T.CylinderGeometry(r, r, d, 28), c, 0, 0, s * (b + offset), mat, 0, pi / 2)
         rim(0x151516, radius, 0.21, -0.068, matte)
         rim(0x272423, radius * 0.89, 0.025, 0.03, matte)
-        rim(silver, radius * 0.65, 0.04, 0.043)
+        // Aluminium collects brake dust. The hub and rim no longer read
+        // like two luminous discs level with a display shelf in reflection.
+        const alloy = bus || van ? 0x767b7a : silver
+        rim(alloy, radius * 0.65, 0.04, 0.043)
         rim(black, radius * 0.54, 0.03, 0.053)
-        rim(silver, radius * 0.28, 0.045, 0.071)
+        rim(alloy, radius * 0.28, 0.045, 0.071)
         for (let j = 0; j < 9; j++) {
           const a = (2 * pi * j) / 9
           add(
@@ -135,7 +139,7 @@ export function transit() {
             pi / 2,
           )
           box(
-            silver,
+            alloy,
             Math.cos(a) * radius * 0.38,
             Math.sin(a) * radius * 0.38,
             s * (b + 0.074),
@@ -153,13 +157,13 @@ export function transit() {
       wheels.push(axle)
     }
     add(new T.PlaneGeometry(length * 1.49, width * 1.67), 0, 0, 0.019, 0, shadow, 0, -pi / 2)
-    const sill = bus ? 1.36 : truck ? 1.15 : 0.89
+    const sill = bus ? 1.36 : truck ? 1.15 : van ? 1.058 : 0.89
     box(black, 0, 0.36, 0, length - 0.32, 0.23, width - 0.35, matte, 0.07)
     box(paint, 0, (sill + 0.34) / 2, 0, length, sill - 0.34, width, metal, 0.098)
     const plate = label(
-      bus ? '練馬  12-58' : truck ? '足立  63-42' : '品川  18-06',
-      truck ? '#f5bb38' : '#154637',
-      truck ? '#17181b' : '#fffce5',
+      bus ? '練馬  12-58' : truck ? '足立  63-42' : van ? '足立  39-83' : '品川  18-06',
+      truck || van ? '#f5bb38' : '#154637',
+      truck || van ? '#17181b' : '#fffce5',
       0.32,
     )
     for (const s of [-1, 1]) {
@@ -179,10 +183,10 @@ export function transit() {
     }
     for (let j = 0; j < 5; j++) box(black, l + 0.008, 0.583 + 0.056 * j, 0, 0.031, 0.032, width - 0.976)
     // Dashboard, rubber windscreen seals and paired wipers.
-    const dash = taxi ? 1.09 : truck ? 1.442 : l - 0.216
+    const dash = taxi ? 1.09 : truck ? 1.442 : van ? 1.236 : l - 0.216
     box(0x28282b, dash, sill + 0.048, 0, taxi ? 0.475 : 0.36, 0.111, width - 0.199, matte, 0.039)
-    const slope = taxi ? 0.719 : truck ? 0.21 : 0
-    const base = taxi ? 1.349 : truck ? 1.664 : l + 0.028
+    const slope = taxi ? 0.719 : truck ? 0.21 : van ? 0.662 : 0
+    const base = taxi ? 1.349 : truck ? 1.664 : van ? 1.51 : l + 0.028
     for (const s of [-1, 1]) {
       const z = s * b * 0.409
       add(
@@ -236,11 +240,17 @@ export function transit() {
       }
     }
     if (bus) {
-      const dest = label('東 ０８　東京駅北口', '#201c17', '#ffc76b', 1.6)
+      const dest = label('東 ０８　中央駅北口', '#201c17', '#ffc76b', 1.6)
       const badge = label('都 市 交 通', '#369988', '#fff7d2')
       box(ivory, 0, 2.76, 0, length, 0.388, width, metal, 0.092)
-      box(ivory, -0.82, 3.038, 0, 4.84, 0.239, 1.84, metal, 0.107)
+      box(ivory, -0.82, 2.996, 0, 4.84, 0.218, 1.84, metal, 0.107)
       box(black, 0, 1.37, 0, length - 0.1, 0.134, width - 0.132, matte)
+      const entrance = label('入 口  →', '#155648', '#fff9d9', 0.32)
+      const exit = label('←  出 口', '#984621', '#fff4d4', 0.24)
+      // Boarding notices on the curb side. The lettering really reverses
+      // when seen in a display window.
+      decal(entrance, 3.669, 1.652, -b - 0.027, 0.736, 0.254, pi)
+      decal(exit, 1.421, 1.652, -b - 0.027, 0.667, 0.254, pi)
       for (const s of [-1, 1]) {
         // Handrails, strap handles and the interior ceiling liner.
         box(0xe9b659, 0, 2.418, s * 0.492, 9.2, 0.034, 0.034)
@@ -257,7 +267,7 @@ export function transit() {
         }
         for (const x of [-4.784, -2.21, 2.32, 4.83])
           box(amber, x, 0.69, s * (b + 0.019), 0.117, 0.053, 0.028, lamp)
-        box(black, 0, 2.54, s * b, 9.986, 0.06, 0.048)
+        box(black, 0, 2.54, s * b, length - 0.164, 0.06, 0.048)
         box(0x36534e, 0, 2.947, s * b * 0.87, 9.68, 0.024, 0.027)
         box(ivory, 0, 1.166, s * b, length - 0.127, 0.31, 0.036)
         box(navy, 0, 0.95, s * b, length - 0.12, 0.062, 0.033)
@@ -269,8 +279,8 @@ export function transit() {
           box(black, x, 2.01, s * b, 0.1, 1.19, 0.044)
           if (j === 10) continue
           if ((j === 5 || j === 9) && s === -1) {
-            for (const t of [0.25, 0.75]) {
-              box(black, x + t, 0.993, s * (b + 0.03), 0.493, 1.289, 0.037)
+            for (const t of [0.257, 0.771]) {
+              box(black, x + t, 0.993, s * (b + 0.03), 0.506, 1.289, 0.037)
               box(0x344348, x + t, 1.188, s * (b + 0.058), 0.407, 0.828, 0.021)
               box(silver, x + t, 0.554, s * (b + 0.059), 0.39, 0.05, 0.022)
             }
@@ -284,12 +294,12 @@ export function transit() {
         decal(badge, -1.412, 0.745, s * (b + 0.011), 1.57, 0.28, s < 0 ? pi : 0)
         box(ivory, 0, 2.589, s * 0.64, 8.7, 0.067, 0.082, lamp)
         for (let j = 0; j < 7; j++) box(black, -4.36, 0.542 + j * 0.063, s * (b + 0.005), 0.836, 0.027, 0.022)
-        for (let j = 0; j < 11; j++) box(silver, -2.36 + j * 0.32, 3.044, s * 0.924, 0.073, 0.146, 0.021)
+        for (let j = 0; j < 11; j++) box(silver, -2.36 + j * 0.32, 3.006, s * 0.924, 0.073, 0.132, 0.021)
       }
       seat(l - 0.637, 0.63, 1.989, true)
     }
     if (truck) {
-      const badge = label('東 京　青 果 便', '#f7eddb', '#194838')
+      const badge = label('朝 市　青 果 便', '#f7eddb', '#194838')
       box(ivory, -0.631, 1.376, 0, 2.081, 1.664, width + 0.029, metal, 0.055)
       box(ivory, 1.043, 1.817, 0, 1.103, 0.132, width, metal, 0.065)
       box(0x587686, 1.571, 1.44, 0, 0.027, 0.712, width - 0.068, glass, 0, 0.21)
@@ -319,6 +329,65 @@ export function transit() {
       }
       box(black, -1.676, 1.422, 0, 0.018, 1.48, 0.019)
       seat(0.99, 0.295, 1.514, true)
+    }
+    if (van) {
+      // A small florist's delivery run in the opposing lane. The front
+      // doors have a sloping quarter light, the cargo doors slide on rails.
+      const mark = label('松風　花の店', '#f0e7c8', '#214548', 0.055)
+      const route = label('生 花 配 達', '#1d4f4e', '#fff6e8', 0.13)
+      const tint = 0x183134
+      box(paint, -0.318, 1.78, 0, 2.731, 0.218, 1.421, metal, 0.095)
+      box(paint, -0.666, 1.343, 0, 2.034, 0.672, 1.46, metal, 0.078)
+      box(tint, -1.672, 1.388, 0, 0.045, 0.541, 1.34, metal, 0.022)
+      box(black, -1.698, 1.139, 0.096, 0.029, 0.025, 0.646)
+      box(0x576975, 1.251, 1.377, 0, 0.042, 0.805, 1.347, glass, 0, 0.662)
+      box(paint, 1.583, 1.049, 0, 0.204, 0.071, 1.407, metal, 0.029)
+      box(black, 1.699, 0.742, 0, 0.025, 0.177, 0.742, matte, 0.012)
+      for (const y of [0.707, 0.751, 0.794]) box(silver, 1.716, y, 0, 0.013, 0.014, 0.64)
+      for (const s of [-1, 1]) {
+        // Uprights and the windscreen slope are separate from the glass.
+        box(paint, 1.251, 1.378, s * 0.677, 0.085, 0.827, 0.075, metal, 0.027, 0.662)
+        box(paint, 0.327, 1.385, s * 0.684, 0.092, 0.653, 0.068)
+        box(0x435c6b, 0.691, 1.369, s * 0.683, 0.678, 0.622, 0.027, glass)
+        const corner = new T.BufferGeometry()
+        corner.setAttribute('position', new T.Float32BufferAttribute([0, 0, 0, 0.456, 0, 0, 0, 0.597, 0], 3))
+        corner.setAttribute('uv', new T.Float32BufferAttribute([0, 0, 1, 0, 0, 1], 2))
+        corner.computeVertexNormals()
+        add(corner, 0x435c6b, 1.023, 1.058, s * 0.683, glass)
+        for (const x of [-1.167, -0.252]) {
+          box(black, x, 1.384, s * 0.726, 0.818, 0.576, 0.028, metal, 0.013)
+          box(tint, x, 1.382, s * 0.744, 0.762, 0.511, 0.014, metal)
+        }
+        box(silver, -0.429, 1.702, s * 0.704, 2.468, 0.023, 0.034)
+        box(silver, -1.17, 1.003, s * (b + 0.012), 0.894, 0.04, 0.026)
+        box(black, -1.17, 1.002, s * (b + 0.025), 0.86, 0.022, 0.014)
+        box(ivory, -0.221, 0.771, s * (b + 0.008), 2.761, 0.151, 0.016)
+        for (const x of [-0.679, 0.323, 1.217])
+          box(black, x, 0.779, s * (b + 0.018), 0.013, 0.532, 0.009, matte)
+        for (const x of [0.168, 0.509])
+          box(black, x, 0.934, s * (b + 0.021), 0.149, 0.046, 0.027, matte, 0.011)
+        box(red, -1.671, 0.913, s * 0.642, 0.048, 0.26, 0.109, lamp, 0.021)
+        box(black, -1.674, 1.023, s * 0.583, 0.067, 0.037, 0.128)
+        decal(mark, -1.16, 0.792, s * (b + 0.028), 0.792, 0.18, s < 0 ? pi : 0)
+        decal(route, -0.211, 0.768, s * (b + 0.029), 0.588, 0.14, s < 0 ? pi : 0)
+        // Petals and an ochre centre continue the fascia motif onto the cab.
+        for (let k = 0; k < 6; k++) {
+          const a = (k * pi) / 3
+          oval(
+            0xf5bea7,
+            0.781 + 0.066 * Math.cos(a),
+            0.773 + 0.066 * Math.sin(a),
+            s * (b + 0.025),
+            0.047,
+            0.047,
+            0.007,
+          )
+        }
+        oval(0xd79b31, 0.781, 0.773, s * (b + 0.035), 0.047, 0.047, 0.006)
+      }
+      for (let i = -2; i < 3; i++) box(paint, -0.458, 1.889, i * 0.224, 2.072, 0.012, 0.043)
+      seat(0.71, 0.301, 1.485, true)
+      seat(0.71, -0.301, 1.485)
     }
     if (taxi) {
       const badge = label('都 南 タ ク シ ー', '#111517', '#f6d485')
@@ -366,17 +435,24 @@ export function transit() {
     body.rotation.y = sign === 1 ? 0 : pi
     body.position.z = lane
     root.add(body)
-    traffic.push({ body, wheels, radius, sign, phase })
+    const speed = sign > 0 ? 8.9 : -10.41
+    // Front axle direction and lamp spacing feed the wet-road shader.
+    const beams = new T.Vector4(0, lane, sign, b - 0.29)
+    traffic.push({ body, wheels, radius, sign, phase, speed, l, beams })
   }
-  vehicle('bus', 10.15, 2.42, 0.467, [-2.96, 3.08], lanes.near, 1, 161)
+  // Nominal ERGA N5 body envelope and 5.30 m wheelbase, excluding mirrors.
+  vehicle('bus', 10.43, 2.485, 0.467, [-2.405, 2.895], lanes.near, 1, 161)
   vehicle('truck', 3.36, 1.46, 0.282, [-1.064, 1.141], lanes.far, -1, 140)
   vehicle('taxi', 4.64, 1.714, 0.328, [-1.396, 1.346], lanes.near, 1, 231)
+  // Kei van proportions, 2.43 m between axle centres.
+  vehicle('florist', 3.395, 1.475, 0.269, [-1.104, 1.326], lanes.far, -1, 10.5)
   function update(timeSeconds) {
-    for (const { body, wheels, radius, sign, phase } of traffic) {
-      const distance = timeSeconds * (sign > 0 ? 8.9 : 10.41)
+    for (const { body, wheels, radius, sign, phase, speed, l, beams } of traffic) {
+      const distance = timeSeconds * Math.abs(speed)
       body.position.x = sign * (((distance + phase) % 356) - 178)
+      beams.x = body.position.x + sign * l
       for (const axle of wheels) axle.rotation.z = -distance / radius
     }
   }
-  return { root, update, bus: traffic[0].body }
+  return { root, update, bus: traffic[0].body, vehicles: traffic, lamps: traffic.map((o) => o.beams) }
 }

@@ -1,9 +1,14 @@
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+
 const html = readFileSync('dist/index.html', 'utf8')
 const files = {}
 for (const name of readdirSync('public', { recursive: true })) {
   const type = name.endsWith('.mp3') ? 'audio/mpeg' : name.endsWith('.webp') ? 'image/webp' : null
-  if (type) files[name] = 'data:' + type + ';base64,' + readFileSync('public/' + name).toString('base64')
+  if (!type) continue
+  // The scene looks up URL paths even when the build host is Windows.
+  const key = name.replaceAll('\\', '/')
+  files[key] = 'data:' + type + ';base64,' + readFileSync(join('public', name)).toString('base64')
 }
 const script = /<script type="module"[^>]*src="([^"]+)"[^>]*><\/script>/
 const [, url] = html.match(script)
