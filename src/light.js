@@ -1,3 +1,4 @@
+import { applyPalette } from './palette'
 import { darkrooms } from './layout'
 import { surfaceTexture, finishOf, applyFinish } from './surfaces'
 import { asset } from './assets'
@@ -120,11 +121,12 @@ export async function light(scene, probes, low, jar) {
     if (!m?.isMeshStandardMaterial || patched.has(m)) return
     patched.add(m)
     const setup = m.onBeforeCompile
-    const finish = finishOf(m)
-    const variant = m.customProgramCacheKey() + !!m.userData.indoor + !!finish
+    const finish = m.userData.palette || finishOf(m)
+    const variant = m.customProgramCacheKey() + !!m.userData.indoor + !!finish + !!m.userData.palette
     m.customProgramCacheKey = () => 'district-' + variant
     m.onBeforeCompile = (s) => {
       setup.call(m, s)
+      if (m.userData.palette) applyPalette(s)
       if (finish) applyFinish(s, finishMap, finish, m.userData.indoor)
       s.uniforms.gi = { value: probes.street }
       s.uniforms.cityGI = { value: probes.city }

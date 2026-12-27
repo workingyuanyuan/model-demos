@@ -1,3 +1,4 @@
+import { palette, tint, packets } from './palette'
 import { lots, machines } from './layout'
 import { district } from './district'
 import { produce, books } from './market'
@@ -135,7 +136,10 @@ export async function street(scene, block, stage) {
       unit.position.set(x, 0, z)
     }
     unit.traverse((o) => {
-      if (o.material) o.material.userData.indoor = true
+      if (o.material) {
+        o.material.userData.indoor = true
+        o.userData.lot = name
+      }
     })
     scene.add(unit)
     // Each upper storey has its own setbacks, trim and roofline.
@@ -541,28 +545,44 @@ export function batch(scene) {
   scene.updateMatrixWorld(true)
   const groups = new Map(),
     remove = []
+  const pick = palette()
   scene.traverse((o) => {
     if (o.userData.moving || !o.isMesh || o.material.transparent || o.isInstancedMesh) return
     // A single city-wide material batch defeats frustum culling in every
     // view, including the virtual cameras. Retain metre-space finish UVs.
     const e = o.matrixWorld.elements
-    const cell = scene.isScene ? [Math.floor((e[12] + 9) / 28), Math.floor((e[14] + 7) / 28)] : ''
-    const key = o.material.uuid + o.castShadow + o.receiveShadow + cell
-    if (!groups.has(key)) groups.set(key, [])
-    groups.get(key).push(o)
+    const material = scene.isScene ? pick(o) : o.material
+    const span = material.userData.palette ? 32 : 28
+    const cell = scene.isScene
+      ? o.userData.lot || [Math.floor((e[12] + 9) / span), Math.floor((e[14] + 7) / span)]
+      : ''
+    const key = material.uuid + o.castShadow + o.receiveShadow + cell
+    if (!groups.has(key)) groups.set(key, { material, items: [] })
+    groups.get(key).items.push(o)
   })
-  for (const items of groups.values()) {
+  for (const { items, material } of packets(groups.values(), scene.isScene)) {
     if (items.length < 2) continue
+    const ranges = []
+    let count = 0
     const parts = items.map((o) => {
       const g = o.geometry.clone()
       if (!g.index) g.setIndex(Array.from({ length: g.attributes.position.count }, (_, i) => i))
+      if (material.userData.palette) {
+        tint(g, o.material)
+        const end = count + g.index.count
+        const last = ranges.at(-1)
+        if (last?.material === o.material) last.end = end
+        else ranges.push({ start: count, end, material: o.material })
+        count = end
+      }
       g.applyMatrix4(o.matrixWorld)
       return g
     })
     const g = mergeGeometries(parts)
     if (!g) continue
     const a = items[0],
-      mesh = new T.Mesh(g, a.material)
+      mesh = new T.Mesh(g, material)
+    if (ranges.length) mesh.userData.bakeRanges = ranges
     mesh.castShadow = a.castShadow
     mesh.receiveShadow = a.receiveShadow
     scene.add(mesh)

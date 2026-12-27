@@ -38,7 +38,12 @@ function collectGeometry(scene) {
     const position = geometry.getAttribute('position')
     const color = colorIndex(mesh.material)
     if (color < 0) return
-    const parts = [{ start: 0, end: geometry.index?.count ?? position.count, color }]
+    const parts = mesh.userData.bakeRanges?.map(({ start, end, material }) => ({
+      start,
+      end,
+      color: colorIndex(material),
+    })) ?? [{ start: 0, end: geometry.index?.count ?? position.count, color }]
+    delete mesh.userData.bakeRanges
 
     if (!geometryCache.has(geometry)) {
       const positions = new Float32Array(position.count * 3)
