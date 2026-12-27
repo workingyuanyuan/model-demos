@@ -12,6 +12,7 @@
     "test:acoustics": "node test-acoustics.mjs",
     "test:rain": "node test-rain.mjs",
     "test:visibility": "node test-visibility.mjs",
+    "capture:encode": "node encode-capture.mjs",
     "capture": "node test-capture.mjs",
     "test:walk": "node test-walk.mjs",
     "dev": "vite",

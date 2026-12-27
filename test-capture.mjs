@@ -6,6 +6,9 @@ import assert from 'node:assert/strict'
 
 const [url = 'http://localhost:5173/', tag = 'run', mode = 'bench'] = process.argv.slice(2)
 const out = 'shots/' + tag
+assert.ok(['bench', 'tour', 'survey'].includes(mode))
+const fps = Number(process.env.FPS || 30)
+if (mode !== 'bench') assert.ok(Number.isInteger(fps) && fps >= 10 && fps <= 60)
 mkdirSync(out, { recursive: true })
 const width = Number(process.env.WIDTH || 864)
 const { browser, page, errors } = await openPage({
@@ -87,13 +90,12 @@ try {
     }
   }
   if (mode === 'tour' || mode === 'survey') {
-    const fps = Number(process.env.FPS || 15)
-    const count = Math.round(fps * 15.6)
+    const count = Math.round(fps * 19.5)
     // The only spawn override. Move using normal keyboard events thereafter.
     await page.evaluate(
       async ([fps, count]) => {
         const { player: p, sound } = studio
-        Object.assign(p, { x: 17.52, z: 32.35, yaw: -0.9, pitch: 0.03 })
+        Object.assign(p, { x: 16.92, z: 32.35, yaw: -1.13, pitch: 0.04 })
         const on = new Set()
         const key = (code, press) => {
           if (press === on.has(code)) return
@@ -107,22 +109,29 @@ try {
         }
         window.input = (i) => {
           const t = i / fps
-          key('KeyD', t >= 2.94 && p.x < 20.9 && t < 5.8)
+          key('KeyD', t >= 2.66 && p.x < 20.9 && t < 5.86)
           key(
             'KeyW',
-            (t >= 5.55 && t < 8 && p.z > 29.69) ||
-              (t >= 8.27 && t < 9.94 && p.z > 28.47) ||
-              (t >= 12.32 && p.z < 33.26),
+            (t >= 5.78 && t < 8.08 && p.z > 30.07) ||
+              (t >= 8.5 && t < 10.15 && p.z > 28.47) ||
+              (t >= 14.66 && t < 18.13 && p.z < 33.16),
           )
           p.yaw =
-            -0.9 + 0.9 * ease(t, 0.2, 3.12) + Math.PI * ease(t, 9.92, 11.95) + 0.75 * ease(t, 14.12, 15.6)
+            -1.13 +
+            1.13 * ease(t, 0.14, 3.13) +
+            0.156 * (ease(t, 3.32, 4.38) - ease(t, 4.43, 5.72)) +
+            Math.PI * ease(t, 10.62, 13.45) +
+            0.085 * (ease(t, 13.53, 14.12) - ease(t, 14.23, 14.68)) -
+            1.48 * ease(t, 16.93, 19.45)
           p.pitch =
-            0.105 -
-            0.222 * ease(t, 0.65, 2.95) -
-            1.263 * ease(t, 5.52, 7.33) +
-            1.316 * ease(t, 8.15, 9.53) +
-            0.024 * ease(t, 10.3, 11.9) -
-            0.15 * ease(t, 12.6, 14.6)
+            0.078 -
+            0.162 * ease(t, 0.65, 2.95) -
+            1.296 * ease(t, 5.72, 7.45) +
+            1.33 * ease(t, 8.34, 9.92) +
+            0.058 * (ease(t, 10.84, 11.47) - ease(t, 11.47, 13.26)) -
+            0.548 * (ease(t, 14.31, 15.44) - ease(t, 15.59, 16.67)) -
+            0.096 * ease(t, 14.23, 16.56) +
+            0.155 * ease(t, 16.69, 19.34)
         }
         // Keep Web Audio on the same sample clock as the game even on a host
         // where a single software WebGL frame takes longer than the chosen dt.
@@ -170,6 +179,14 @@ try {
         async ([i, dt, render]) => {
           input(i)
           const sample = advance(dt, null, render)
+          if (render) {
+            const { tracks, player, traffic, story } = studio
+            if (story.cut) throw Error('Unexpected cut')
+            sample.tick = i
+            sample.mat = tracks.marks.filter((o) => o.visible && o.userData.mat).length
+            sample.aim = [player.yaw, player.pitch]
+            sample.bus = traffic.bus.position.x
+          }
           return { ...sample, audio: await audioStep(i) }
         },
         [i, 1000 / fps, render],
@@ -189,8 +206,33 @@ try {
         data.at.map((v) => v.toFixed(2)).join(','),
       )
     }
+    assert.ok(
+      results.some((s) => s.at[2] < 28.55),
+      'Did not reach the counter',
+    )
+    assert.ok(
+      results.some((s) => s.mat && s.aim[1] < -1.2),
+      'No contact while looking down',
+    )
+    assert.ok(
+      results.some((s) => s.at[2] < 28.55 && s.aim[0] > 3),
+      'No return view',
+    )
+    assert.ok(results.at(-1).at[2] > 33, 'Did not return to the pavement')
+    if (mode === 'tour') {
+      assert.equal(results.length, count)
+      for (const [i, s] of results.entries()) {
+        assert.equal(s.tick, i)
+        assert.ok(s.calls > 0 && s.triangles > 0, 'Empty frame')
+        if (i === 0) continue
+        const a = results[i - 1].at
+        // Limit displacement to walking speed plus eye sway and bob.
+        assert.ok(Math.hypot(...a.map((v, j) => v - s.at[j])) < 2.2 / fps, 'Camera jump at ' + i)
+      }
+    }
   }
-  writeFileSync(out + '/metrics.json', JSON.stringify({ width, results }, null, 2))
+  const metadata = mode === 'bench' ? {} : { mode, fps, sampleRate: 48000 }
+  writeFileSync(out + '/metrics.json', JSON.stringify({ width, ...metadata, results }, null, 2))
   assert.deepEqual(errors, [])
 } finally {
   await browser.close()
