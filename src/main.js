@@ -1,4 +1,5 @@
 import { neighborhood } from './neighborhood'
+import { umbrellas } from './umbrellas'
 import { occluders, sight } from './sight'
 import { doubleExposure } from './double'
 import { rainTracks } from './tracks'
@@ -58,6 +59,7 @@ async function run() {
   trim(tools)
   neighborhood(tools)
   await photoShop(tools)
+  umbrellas(tools)
   const double = doubleExposure(tools, sound)
   const solids = occluders(scene)
   const windows = glazing(scene, low, solids)
