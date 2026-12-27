@@ -42,7 +42,21 @@ try {
         key('keydown', 'KeyE')
         key('keyup', 'KeyE')
         step(1)
-        if (story.pending >= 0) story.develop(studio.renderer.domElement)
+        if (story.pending >= 0) {
+          // A discarded WebGL back buffer would leave a black print even
+          // though the story itself still progresses. Expose via draw().
+          const slot = story.pending
+          nextFrame(performance.now())
+          const print = story.prints[slot]
+          const rgba = print.getContext('2d').getImageData(0, 0, print.width, print.height).data
+          let low = 255,
+            high = 0
+          for (let i = 1; i < rgba.length; i += 4) {
+            low = Math.min(low, rgba[i])
+            high = Math.max(high, rgba[i])
+          }
+          if (high - low < 48 || story.pending !== -1) throw Error('Undeveloped photograph ' + slot)
+        }
         check(phase, count)
         step(16)
       }
