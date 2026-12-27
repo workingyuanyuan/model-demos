@@ -260,8 +260,7 @@ export async function street(scene, block, stage) {
   for (const s of [-1, 1]) {
     for (let j = -26; j < 23; j++) {
       if ((s > 0 && (j < 0 || j >= 23)) || (s < 0 && ((j >= -11 && j < -3) || j >= 19))) continue
-      const w = s < 0 ? 2.59 : j < 8 ? 1.34 : 2.34
-      box(s * (2.66 + w / 2), 0.008, j + 0.5, w, 0.045, 0.992, tile)
+      // The wet paving beside these channels shares road.js's reflection.
       box(s * 2.55, 0.005, j + 0.5, 0.215, 0.02, 0.982, dark)
       if (j % 4 === 0) {
         box(s * 2.55, 0.018, j + 0.5, 0.203, 0.01, 0.55, ink)

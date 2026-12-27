@@ -1,3 +1,4 @@
+import { florist } from './florist'
 import * as T from 'three'
 import { canvasTexture } from './canvas'
 import { lots } from './layout'
@@ -552,6 +553,7 @@ export function neighborhood(tools) {
   festival(shared, signs, rand)
   shoppingStreet(shared, rand)
   publicWorks(shared)
+  florist(shared, stock)
   // The opposite kerb is eye level from the repair bench. Dress the blank
   // bays inside the arcade, leaving its columns and bus clearances intact.
   const tenants = [

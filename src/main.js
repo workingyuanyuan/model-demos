@@ -83,7 +83,7 @@ async function run() {
     minFilter: T.LinearMipmapLinearFilter,
   })
   progress(80, '準備雨後倒影')
-  const ground = await road(scene, reflected, city.ferry)
+  const ground = await road(scene, reflected, city.ferry, probes)
   const target = new T.WebGLRenderTarget(1, 1, {
     type: T.HalfFloatType,
     samples: low ? 0 : 4,

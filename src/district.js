@@ -511,7 +511,6 @@ export function district({
   // Kerbs and tactile safety stripes run along the actual bus lane.
   for (let j = -92; j <= 92; j++) {
     const x = j * 1.8
-    box(x, 0.004, 32.44, 1.79, 0.072, 3.79, tile)
     box(x, 0.039, 34.47, 1.79, 0.092, 0.266, granite)
     box(x, 0.014, 43.48, 1.798, 0.09, 1.95, tile)
     box(x, 0.009, 42.47, 1.797, 0.073, 0.19, granite)
