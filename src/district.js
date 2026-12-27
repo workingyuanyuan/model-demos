@@ -520,11 +520,21 @@ export function district({
       for (let f = 0; f < 4; f++) box(x, 0.061, 33.711 + f * 0.064, 1.78, 0.017, 0.025, ochre)
     }
   }
-  for (const z of [34.94, 42.18]) box(0, 0.008, z, 334, 0.014, 0.105, cream)
+  // Paint has no visible edge face. An extremely thin 334 m extrusion
+  // produces sub-pixel triangles with unstable interpolated depth that
+  // show through shop walls on oblique multisample views.
+  for (const z of [34.94, 42.18]) {
+    for (let x = -165; x <= 165; x += 5) {
+      const stripe = panel(x, 0.015, z, 5, 0.105, cream)
+      stripe.rotation.x = -Math.PI * 0.5
+    }
+  }
   // Box girders at the ends of the avenues hide distant route wraps.
   for (const s of [-1, 1]) {
-    for (const z of [33.78, 43.61]) box(s * 159, 2.85, z, 20, 5.7, 0.73, dark)
-    box(s * 159, 5.82, 38.73, 20, 0.94, 10.9, granite)
+    for (const z of [33.78, 43.61]) box(s * 168, 2.85, z, 38, 5.7, 0.73, dark)
+    box(s * 168, 5.82, 38.73, 38, 0.94, 10.9, granite)
+    box(s * 186.84, 2.7, 38.73, 0.42, 5.58, 10.87, ink)
+    box(s * 178, -0.21, 38.73, 18, 0.42, 10.87, ink)
     for (let j = 0; j < 5; j++) box(s * (150 + j * 4), 5.32, 38.73, 0.32, 0.082, 6.9, glow)
     for (const z of [-37.62, -32.38]) box(s * 168, 5.38, z, 34, 5.56, 0.53, dark)
     box(s * 168, 8.68, -35, 34, 0.63, 5.86, tile)

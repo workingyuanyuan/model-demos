@@ -26,7 +26,13 @@ export async function light(scene, probes, low, jar) {
       side: T.BackSide,
       depthWrite: false,
       vertexShader: `varying vec3 ray;
-  void main(){ray=position;gl_Position=projectionMatrix*viewMatrix*vec4(cameraPosition+position,1.);}`,
+  void main(){
+    ray=position;
+    gl_Position=projectionMatrix*viewMatrix*vec4(cameraPosition+position,1.);
+    // Project the sky behind the farthest road surface, including the
+    // tunnel portals in the east and west looking parallel to the kerb.
+    gl_Position.z=gl_Position.w;
+  }`,
       fragmentShader: `uniform sampler2D image; uniform vec3 sun;uniform bool jar; varying vec3 ray;
   // Blend four horizon views before each projection reaches its edges.
   // The cap uses a planar chart around the zenith with no angular singularity.
@@ -54,6 +60,10 @@ export async function light(scene, probes, low, jar) {
     float r=length(d-sun);
     c*=vec3(1.5,1.65,1.9)+vec3(2.6,1.64,1.1)*exp(-r*3.);
     c+=vec3(1.,.42,.095)*(.022/(.012+r*r)*exp(-r*3.)+82.*(1.-smoothstep(.0105,.0125,r)));
+    // Near the horizon the same mist that veils the last row of houses
+    // also masks the join between the sky and the road at the far plane.
+    vec3 air=vec3(.47,.45,.53)+vec3(1.34,.55,.12)*pow(max(dot(d,sun),0.),16.);
+    c=mix(air,c,smoothstep(-.006,.087,d.y));
     if(jar){
       // After the cut the sky itself has the glints and brass cap of a display globe.
       vec3 R=reflect(d,normalize(d+vec3(.17,.15,-.3)));
