@@ -58,7 +58,19 @@ export function guide() {
       if (playing) display(story)
     }
     if (aimed) hideAt = 0
-    album.hidden = !playing
+    // The last copy lives on its own sheet. Keep the original clues,
+    // counters and automatic reveals independent of the new exposure.
+    const canReview = double?.copies > 0 && (playing || phase === 'watched' || phase === 'collected')
+    if (double?.copies) {
+      const photo = double.latest
+      if (!photo.isConnected) {
+        photo.id = 'contact'
+        photo.setAttribute('aria-label', '雨音写真機店的最後一張相片')
+        document.body.append(photo)
+      }
+      photo.hidden = !(canReview && p.review)
+    }
+    album.hidden = !playing && !canReview
     shoot.hidden = !playing && !double?.aimed
     bar.hidden = !playing || !(p.review || (hints.checked && performance.now() < hideAt))
     bar.classList.toggle('raised', !!p.review)

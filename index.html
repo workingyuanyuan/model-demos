@@ -155,6 +155,16 @@
       [hidden] {
         display: none !important;
       }
+      #contact {
+        position: fixed;
+        top: 5dvh;
+        left: 50%;
+        width: min(58vw, 60dvh, 570px);
+        height: auto;
+        transform: translateX(-50%) rotate(1deg);
+        pointer-events: none;
+        box-shadow: 1px 5px 14px #100901b5;
+      }
       #guide {
         bottom: 5%;
         left: 50%;
@@ -379,6 +389,9 @@
         }
         #shoot {
           display: flex;
+        }
+        #contact {
+          width: min(54vw, 53dvh);
         }
         #guide {
           bottom: 22%;

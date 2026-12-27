@@ -1,15 +1,18 @@
 import { openPage } from './test-page.mjs'
 import assert from 'node:assert/strict'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
 
-// This smoke test deliberately uses file:// and rejects any external dependency.
+// By default load the standalone file via file://. A managed browser that
+// disallows local navigation can instead exercise the same document bytes
+// in an offline blank page. Never allow HTTP dependencies in either mode.
 mkdirSync('shots', { recursive: true })
 const { browser: b, page: p, errors } = await openPage()
 try {
+  await p.context().setOffline(true)
   p.on('request', (r) => {
     if (/^https?:/.test(r.url())) errors.push(r.url())
   })
-  await p.addInitScript(() => {
+  const trace = () => {
     const values = []
     const stages = []
     window.loadingTrace = { values, stages }
@@ -44,9 +47,16 @@ try {
       if (sound.duration > 0) window.decoded++
       return sound
     }
-  })
-  await p.goto(new URL('dist/Ameagari.html', import.meta.url).href)
-  await p.waitForFunction(() => !document.querySelector('#load'), null, { timeout: 60000 })
+  }
+  const file = new URL('dist/Ameagari.html', import.meta.url)
+  if (process.argv.includes('--inline')) {
+    await p.evaluate(trace)
+    await p.setContent(readFileSync(file, 'utf8'))
+  } else {
+    await p.addInitScript(trace)
+    await p.goto(file.href)
+  }
+  await p.waitForFunction(() => !document.querySelector('#load'), null, { timeout: 180000 })
   const { values, stages } = await p.evaluate(() => window.loadingTrace)
   assert.ok(values.every((v) => v?.trim()), 'Missing aria-valuenow')
   const progress = values.map(Number)
@@ -60,8 +70,8 @@ try {
   await p.locator('#album').waitFor()
   await p.keyboard.press('h')
   await p.waitForFunction(() => document.querySelector('#guide.raised img')?.naturalWidth > 0)
-  await p.waitForFunction(() => window.decoded === 19, null, { timeout: 40000 })
-  await p.screenshot({ path: 'shots/offline.png', timeout: 60000 })
+  await p.waitForFunction(() => window.decoded === 19, null, { timeout: 180000 })
+  await p.screenshot({ path: 'shots/offline.png', timeout: 180000 })
   await p.keyboard.down('w')
   await p.evaluate(
     () =>

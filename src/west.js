@@ -1,3 +1,4 @@
+import { canvasTexture } from './canvas'
 import { marketBlocks } from './marketBlocks.js'
 import * as T from 'three'
 
@@ -53,8 +54,48 @@ export function west({
     ),
     12,
   )
+  // The paper transmits less light at the wire hoops and the two collars.
+  // Share three sleeves per colour and dim them all with the stage event.
+  const shades = new Map(
+    [ivory, silk].map((base) => [
+      base,
+      [1, 0.69, 0.41].map((power, i) => {
+        const paper = canvasTexture(512, 256, (g, w, h) => {
+          const fade = g.createLinearGradient(0, 0, 0, h)
+          fade.addColorStop(0, '#746553')
+          fade.addColorStop(0.24, '#e4d3be')
+          fade.addColorStop(0.58, '#fffdf0')
+          fade.addColorStop(1, '#a48266')
+          g.fillStyle = fade
+          g.fillRect(0, 0, w, h)
+          if (i !== 1) {
+            g.font = 'bold 96px "Noto Serif CJK JP",serif'
+            g.textAlign = 'center'
+            g.fillStyle = '#341512'
+            for (const u of [128, 384]) g.fillText(i ? '市' : '祭', u, 167)
+          }
+          for (let y = 7; y < h; y += 16) {
+            g.fillStyle = '#371e1677'
+            g.fillRect(0, y, w, 2)
+            g.fillStyle = '#ffefba35'
+            g.fillRect(0, y + 2, w, 1)
+          }
+          g.fillStyle = '#5020122a'
+          g.fillRect(0, 0, 10, h)
+        })
+        const m = base.clone()
+        m.map = m.emissiveMap = paper
+        m.emissive.multiplyScalar(power)
+        return m
+      }),
+    ]),
+  )
   function lantern(x, top, z, r, m) {
-    add(lamp, m, x, top - 1.35 * r, z).scale.setScalar(r)
+    const variants = shades.get(m)
+    const choice = Math.floor(Math.abs(79 * Math.sin(x * 17 + z * 31 + top))) % 3
+    const body = add(lamp, variants?.[choice] ?? m, x, top - 1.35 * r, z)
+    body.rotation.y = pi * 0.5 + 0.4 * Math.sin(x + z)
+    body.scale.setScalar(r)
     for (const y of [0.12, 2.58]) post(x, top - y * r, z, r * 0.64, 0.26 * r, ink)
   }
   function column(x, z, h, r = 0.13) {
@@ -134,6 +175,31 @@ export function west({
     }
     box(x, 1.65, Z(-1.27), 4, 1.86, 0.064, m)
     box(x, 1.48, Z(-1), 3.96, 0.067, 0.5, wood)
+    // Service side, seen from the parasols. Re-use the actual stall's name
+    // and keep the rear hatch, hasps and storm battens inside the countertop.
+    const face = s < 0 ? 0 : pi
+    const offset = (i % 2 ? -1 : 1) * 0.64
+    const hatch = x - offset * 1.87
+    for (const u of [-1.95, 1.95, -0.28 * offset]) {
+      box(x + u, 1.65, Z(-1.32), 0.058, 1.37, 0.036, wood)
+    }
+    box(x, 2.33, Z(-1.325), 4.04, 0.051, 0.042, wood)
+    box(hatch, 1.61, Z(-1.32), 1.14, 1.16, 0.033, wood)
+    box(hatch, 1.62, Z(-1.338), 1.03, 1.03, 0.012, ink)
+    for (let j = 0; j < 12; j++) {
+      box(hatch, 1.145 + j * 0.086, Z(-1.349), 1.01, 0.069, 0.019, i % 3 ? steel : wood)
+    }
+    for (const u of [-0.45, 0.45]) box(hatch + u, 2.16, Z(-1.347), 0.105, 0.082, 0.025, steel)
+    const h = 1.71 + 0.073 * (i % 3)
+    for (const u of [-0.73, 0.73]) {
+      line([x + offset + u, h + 0.21, Z(-1.339)], [x + offset + u * 0.85, 2.32, Z(-1.34)], 0.008, cream)
+    }
+    box(x + offset, h, Z(-1.329), 1.88, 0.515, 0.047, wood)
+    panel(x + offset, h, Z(-1.355), 1.81, 0.446, signs[i], face)
+    for (const u of [-1.52, -0.52, 0.52, 1.52]) {
+      box(x + u, 0.467, Z(-1.316), 0.95, 0.817, 0.012, i % 2 ? dark : rust)
+      box(x + u, 0.712, Z(-1.336), 0.173, 0.029, 0.032, steel)
+    }
     for (let k = 0; k < 9; k++) {
       const u = x - 1.72 + k * 0.42
       const height = 0.22 + rand() * 0.2
@@ -206,6 +272,12 @@ export function west({
     ivory.emissiveIntensity = 2.4 * (1 - darken)
     silk.emissiveIntensity = 1.5 * (1 - darken)
     ivory.color.setHex(0xffebc3).lerp(eclipse, darken)
+    for (const [base, variants] of shades) {
+      for (const paper of variants) {
+        paper.emissiveIntensity = base.emissiveIntensity
+        paper.color.copy(base.color)
+      }
+    }
   })
   const sx = -105
   box(sx, 0.58, 22, 14, 1.16, 7, wood)

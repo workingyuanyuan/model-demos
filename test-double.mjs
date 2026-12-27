@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { openPage, manualFrames } from './test-page.mjs'
 
 // The route uses the same input handlers, geometry, collision and optical
-// registration as the game. Keep the three real frames separate from the
+// registration as the game. Keep the real frames separate from the
 // fast-forwarded walking loop so even a software renderer can run this test.
 const { browser, page, errors } = await openPage({
   viewport: { width: 768, height: 432 },
@@ -148,8 +148,20 @@ try {
     frame('return')
     if (!d.exposed) throw Error('No image developed')
     advance(60)
+    frame('print')
+    key('KeyH', true)
+    key('KeyH', false)
+    studio.showHint(p, story, d)
+    if (d.latest.hidden || !d.latest.isConnected || !document.querySelector('#guide.raised img'))
+      throw Error('Review should show both the latest copy and the original sleeve')
+    const first = d.latest.toDataURL()
+    document.querySelector('#album').click()
+    studio.showHint(p, story, d)
+    if (!d.latest.hidden) throw Error('Touch album did not put the print away')
     shoot(true)
     if (d.copies !== 2) throw Error('The second print was not released')
+    frame('recursive')
+    if (first === d.latest.toDataURL()) throw Error('Repeated copy missed its own image')
     check([0, 0, 0])
     return { frames, before, after, steps: steps.length }
   })

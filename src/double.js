@@ -15,6 +15,7 @@ export function doubleExposure(tools, sound) {
     ready: false,
     exposed: false,
     copies: 0,
+    latest: print.strip.image,
     mapOpen: false,
     eject: 0,
     expose(screen) {
@@ -23,7 +24,10 @@ export function doubleExposure(tools, sound) {
       state.exposed = true
       refresh()
     },
-    update,
+    update(dt, time, player, camera, story) {
+      update(dt, time, player, camera, story)
+      animate(dt, time, state)
+    },
   }
   const direction = new T.Vector3()
   const receiver = new T.Vector3(3.08, 1.21, 9.96)
@@ -77,7 +81,6 @@ export function doubleExposure(tools, sound) {
   function update(dt, time, p, camera, story) {
     state.eject += dt
     if (state.mapOpen && camera.position.distanceToSquared(receiver) > 16) state.mapOpen = false
-    animate(dt, time, state)
     const playing = p.started && !p.locked && !story.cut
     if (playing) soundOfCarriers(time, p)
     let target = -1,
