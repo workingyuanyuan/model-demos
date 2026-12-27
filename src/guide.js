@@ -43,8 +43,9 @@ export function guide() {
     }
     if (story.phase === 'mirror') print('hint')
   }
-  return (p, story) => {
-    const { phase, count, progress } = story
+  return (p, story, double) => {
+    const { phase, count } = story
+    const { aimed, progress } = double?.aimed ? double : story
     const playing =
       p.started &&
       !['closing', 'sealed', 'collected', 'opening', 'striking', 'unbound', 'watched'].includes(phase)
@@ -56,13 +57,13 @@ export function guide() {
       if (!playing || ['street', 'workshop', 'wound', 'collection', 'invert'].includes(phase)) hideAt = 0
       if (playing) display(story)
     }
-    if (story.aimed) hideAt = 0
+    if (aimed) hideAt = 0
     album.hidden = !playing
-    shoot.hidden = !playing
+    shoot.hidden = !playing && !double?.aimed
     bar.hidden = !playing || !(p.review || (hints.checked && performance.now() < hideAt))
     bar.classList.toggle('raised', !!p.review)
     album.setAttribute('aria-pressed', String(!!p.review))
-    ring.hidden = !playing || !story.aimed || !hints.checked
+    ring.hidden = (!playing && !double?.aimed) || !aimed || !hints.checked
     if (!ring.hidden) {
       ring.classList.toggle('ready', progress >= 1)
       ring.style.setProperty('--size', 9 - 3 * progress + 'px')

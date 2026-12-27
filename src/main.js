@@ -1,5 +1,6 @@
 import { neighborhood } from './neighborhood'
 import { walls, sight } from './sight'
+import { doubleExposure } from './double'
 import { rainTracks } from './tracks'
 import { photoShop } from './photo'
 import { glazing } from './glazing'
@@ -57,6 +58,7 @@ async function run() {
   trim(tools)
   neighborhood(tools)
   await photoShop(tools)
+  const double = doubleExposure(tools, sound)
   const windows = glazing(scene, low)
   const mirrors = salonMirrors(scene, low)
   await stage(46, '整合街景模型')
@@ -134,6 +136,7 @@ async function run() {
     traffic.update(time)
     player.locked = ['sealed', 'closing', 'unbound'].includes(story.phase)
     const inside = player.tick(dt, time)
+    double.update(dt, time, player, camera, story)
     story.update(dt, time, player, camera, blocks)
     jar.value = story.phase === 'collected'
     ground.runoff.value = story.runoff || 0
@@ -175,12 +178,13 @@ async function run() {
       fallback()
       finish(camera, adapt * story.fade, false, story.cut)
     }
-    if (story.pending >= 0) {
+    if (story.pending >= 0 || !double.exposed) {
       // HDR uses a packed intermediate. Take a single SDR print for the album.
       if (hdr) finish(camera, adapt * story.fade, false, story.cut)
-      story.develop(screen)
+      if (story.pending >= 0) story.develop(screen)
+      if (!double.exposed) double.expose(screen)
     }
-    showHint(player, story)
+    showHint(player, story, double)
     requestAnimationFrame(draw)
   }
   await stage(85, '準備繪製街景')
@@ -193,6 +197,7 @@ async function run() {
   if (import.meta.env.DEV)
     window.studio = {
       THREE: T,
+      double,
       tracks,
       camera,
       player,

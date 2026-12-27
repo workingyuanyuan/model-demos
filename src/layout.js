@@ -10,7 +10,11 @@ export const lots = [
   ['ramen', 5, 19.25, '中華そば', 2, 2],
 ]
 // South-facing units store width and depth after their doorway coordinates.
-export const darkrooms = [['photo', 21, 30.45, 7.2, 5.65]]
+export const darkrooms = [
+  ['photo', 21, 30.45, 7.2, 5.65],
+  ['westPrint', -87, 30.45, 6, 5.7],
+  ['eastPrint', 76, 30.45, 3.6, 5.3],
+]
 export function inward(room, x, z) {
   return typeof room[3] === 'number' ? room[2] - z : (x - room[1]) * Math.sign(room[1])
 }
