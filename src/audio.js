@@ -1,4 +1,5 @@
-import { machines } from './layout'
+import { lots, machines } from './layout'
+import { firstReturns, roomField, SOUND_SPEED, viaDoor } from './acoustics'
 import { asset } from './assets'
 const CLIPS = [
   'city',
@@ -40,10 +41,17 @@ const AMBIENT_LAYERS = {
   ],
   motor: [
     { position: [machines[0][0], 1, machines[0][1]], volume: 0.095, radius: 1.45, fade: 0.7, phase: 0.17 },
-    { position: [-11.52, 0.93, -22.25], volume: 0.156, radius: 3.64, fade: 0.7, phase: 0.53, machine: true },
+    {
+      position: [-11.52, 0.93, -22.25],
+      volume: 0.156,
+      radius: 3.64,
+      fade: 0.7,
+      phase: 0.53,
+      shop: 'laundry',
+    },
     { position: [machines[1][0], 1, machines[1][1]], volume: 0.085, radius: 1.55, fade: 0.7, phase: 0.69 },
   ],
-  cafe: [{ position: [9, 1.05, 4], volume: 0.34, radius: 6, fade: 1.3 }],
+  cafe: [{ position: [9, 1.05, 4], volume: 0.34, radius: 6, fade: 1.3, shop: 'cafe' }],
 }
 
 // Short mechanical escapement and a struck steel rod. Closely spaced
@@ -80,7 +88,12 @@ function clockTone(context, tick) {
   return buffer
 }
 
+const targets = new WeakMap()
 function smooth(param, value, now, seconds = 0.12) {
+  // Most positions and filter cutoffs are constant outdoors. Do not enqueue
+  // a fresh automation event every frame for stationary emitters.
+  if (targets.get(param) === value) return
+  targets.set(param, value)
   param.setTargetAtTime(value, now, seconds)
 }
 
@@ -106,7 +119,7 @@ function roomImpulse(context) {
   for (let channel = 0; channel < 2; channel++) {
     const samples = impulse.getChannelData(channel)
     for (let i = 0; i < length; i++) {
-      const time = i / context.sampleRate
+      const time = Math.max(0, i / context.sampleRate - 0.026)
       samples[i] = (Math.random() * 2 - 1) * (1 - Math.exp(-time * 85)) * Math.exp(-time * 13)
     }
   }
@@ -165,20 +178,64 @@ export class Soundscape {
     this.outdoor.frequency.value = 16000
     this.outdoor.connect(this.master)
 
-    this.room = context.createGain()
-    this.room.gain.value = 0.2
-    this.room.connect(this.master)
-
+    // One set of moving early returns and one diffuse tail, shared by
+    // footsteps, local mechanisms and street sound entering the room.
     this.roomSend = context.createGain()
-    this.roomSend.gain.value = 0.16
+    this.roomSend.gain.value = 0
+    this.roomTone = context.createBiquadFilter()
+    this.roomTone.Q.value = -3
+    this.roomSend.connect(this.roomTone)
     const reverb = context.createConvolver()
     reverb.buffer = roomImpulse(context)
-    const reverbTone = context.createBiquadFilter()
-    reverbTone.type = 'lowpass'
-    reverbTone.frequency.value = 3300
-    this.roomSend.connect(reverb)
-    reverb.connect(reverbTone)
-    reverbTone.connect(this.room)
+    this.tail = context.createGain()
+    this.roomTone.connect(reverb).connect(this.tail).connect(this.master)
+    this.returns = Array.from({ length: 5 }, () => {
+      const echo = context.createDelay(0.1)
+      const level = context.createGain()
+      const stereo = context.createStereoPanner()
+      level.gain.value = 0
+      this.roomTone.connect(echo).connect(level).connect(stereo).connect(this.master)
+      return { echo, level, stereo }
+    })
+  }
+
+  updateRoom(yaw, now) {
+    const field = this.field
+    smooth(this.roomSend.gain, field?.inside ?? 0, now, 0.045)
+    if (!field) return
+    smooth(this.roomTone.frequency, 6300 * field.reflectivity, now)
+    smooth(this.tail.gain, 0.29 * field.reflectivity, now)
+    firstReturns(field, yaw).forEach(({ delay, pan, gain }, i) => {
+      const { echo, level, stereo } = this.returns[i]
+      smooth(echo.delayTime, delay, now, 0.03)
+      smooth(stereo.pan, pan, now, 0.03)
+      smooth(level.gain, gain, now, 0.045)
+    })
+  }
+
+  // Filter before binaural spatialisation. Each persistent emitter keeps
+  // its existing panner when the listener moves behind a solid wall.
+  emitter(x, y, z) {
+    const gain = this.ctx.createGain()
+    gain.gain.value = 0
+    const tone = this.ctx.createBiquadFilter()
+    tone.Q.value = -3
+    tone.frequency.value = 16000
+    const pan = this.spatial(x, y, z, this.outdoor)
+    gain.connect(tone).connect(pan)
+    pan.connect(this.roomSend)
+    return { gain, tone, pan }
+  }
+
+  route(emitter, x, y, z, volume, now, cutoff = 16000) {
+    const { gain, tone, pan } = emitter
+    const local = this.field && emitter.shop === this.field.id
+    const path = viaDoor(local ? null : this.field, x, y, z)
+    smooth(pan.positionX, path.x, now, 0.025)
+    smooth(pan.positionY, path.y, now, 0.025)
+    smooth(pan.positionZ, path.z, now, 0.025)
+    smooth(tone.frequency, Math.min(cutoff, path.cutoff), now, 0.055)
+    smooth(gain.gain, volume * path.gain, now, 0.05)
   }
 
   spatial(x, y, z, destination) {
@@ -194,14 +251,12 @@ export class Soundscape {
 
   // Engine harmonics and tyre wash follow the bus around the boulevard.
   followBus(position) {
-    if (this.ctx?.state !== 'running') return
+    if (this.ctx?.state !== 'running' || !this.previousPosition) return
     const ctx = this.ctx,
       now = ctx.currentTime
     if (!this.bus) {
-      const pan = this.spatial(...position.toArray(), this.outdoor)
-      const gain = ctx.createGain()
-      gain.gain.value = 0
-      gain.connect(pan)
+      const emitter = this.emitter(position.x, 0.72, position.z)
+      const { gain } = emitter
       const engine = ctx.createOscillator()
       engine.type = 'triangle'
       engine.connect(gain)
@@ -217,15 +272,19 @@ export class Soundscape {
       filter.Q.value = 0.51
       hiss.connect(filter).connect(gain)
       hiss.start()
-      this.bus = { gain, pan, engine }
+      this.bus = { ...emitter, engine, filter }
     }
-    const { x, z } = this.previousPosition
-    const dx = position.x - x,
-      d = Math.hypot(dx, position.z - z)
-    const { gain, pan, engine } = this.bus
-    smooth(pan.positionX, position.x, now, 0.025)
-    smooth(engine.frequency, 67 / (1 + (0.026 * dx) / d), now)
-    smooth(gain.gain, 0.081 * Math.max(0, 1 - d / 42) ** 3 * (1 - 0.88 * this.inside), now, 0.05)
+    const { x, y, z } = this.previousPosition
+    const dx = position.x - x
+    const d = Math.hypot(dx, position.z - z, y - 0.72)
+    // Retarded position and radial Doppler shift at the boulevard speed.
+    // Tyre spray is audible well before the engine reaches the shopfront.
+    const speed = 8.9
+    const sourceX = position.x - (speed * d) / SOUND_SPEED
+    const volume = (0.097 * Math.max(0, 1 - d / 76) ** 2) / (1 + d / 13)
+    smooth(this.bus.engine.frequency, 67 / (1 + (speed * dx) / (SOUND_SPEED * Math.max(1, d))), now)
+    smooth(this.bus.filter.frequency, 700 + 900 / (1 + d / 9), now)
+    this.route(this.bus, sourceX, 0.72, position.z, volume, now)
   }
 
   beginLoops(name, buffer) {
@@ -237,29 +296,30 @@ export class Soundscape {
       const source = this.ctx.createBufferSource()
       source.buffer = loop
       source.loop = true
-      const gain = this.ctx.createGain()
-      gain.gain.value = 0
-      source.connect(gain)
-
-      const destination = name === 'cafe' || spec.machine ? this.room : this.outdoor
-      if (spec.position) {
-        const pan = this.spatial(...spec.position, destination)
-        gain.connect(pan)
-        if (name === 'cafe') pan.connect(this.roomSend)
+      const outlet = spec.shop && lots.find(([id]) => id === spec.shop)
+      const emitter = spec.position ? this.emitter(...spec.position) : null
+      if (emitter) {
+        source.connect(emitter.gain)
       } else {
-        gain.connect(destination)
+        // Keep a diffuse stereo bed outside. Feed a second, directional
+        // copy of the same loop through the opening when indoors.
+        this.bed = this.ctx.createGain()
+        this.bed.gain.value = 0
+        this.door = this.emitter(0, 1.45, 0)
+        source.connect(this.bed).connect(this.outdoor)
+        source.connect(this.door.gain)
       }
       source.start(0, loop.duration * (spec.phase ?? 0))
-      return { ...spec, gain }
+      return { ...spec, ...emitter, outlet }
     })
     this.loops.set(name, layers)
   }
 
-  update(dt, x, y, z, yaw, inside) {
+  update(dt, x, y, z, yaw, inside, room) {
     this.elapsed += dt
     this.inside = Math.min(1, Math.max(0, inside))
     const previous = this.previousPosition
-    this.previousPosition = { x, z }
+    this.previousPosition = { x, y, z }
     if (!this.ctx || this.ctx.state !== 'running') return
 
     const now = this.ctx.currentTime
@@ -270,25 +330,40 @@ export class Soundscape {
     smooth(ears.forwardX, -Math.sin(yaw), now, 0.025)
     smooth(ears.forwardZ, -Math.cos(yaw), now, 0.025)
 
-    smooth(this.outdoor.frequency, (this.collected ? 2050 : 16000) * Math.pow(0.061, this.inside), now)
-    smooth(this.room.gain, 0.2 + 0.8 * this.inside, now)
+    smooth(this.outdoor.frequency, this.collected ? 2050 : 16000, now)
+    this.field = roomField(room, x, y, z, this.inside)
+    this.updateRoom(yaw, now)
     for (const [name, layers] of this.loops) {
-      for (const { position, volume, radius, gain, machine } of layers) {
-        let amount = volume
-        if (position) {
-          const distance = Math.hypot(x - position[0], y - position[1], z - position[2])
-          amount /= 1 + (distance / radius) ** 2
+      for (const layer of layers) {
+        const { position, volume, radius, outlet } = layer
+        if (!position) {
+          smooth(this.bed.gain, volume * (1 - 0.9 * this.inside), now)
+          if (this.field) {
+            const { frontX, frontZ, inward } = this.field
+            const spill = (volume * 0.61 * this.inside) / (1 + Math.hypot(x - frontX, z - frontZ) / 3)
+            this.route(this.door, frontX, 1.45, frontZ, spill, now, 9500 / (1 + inward * 0.55))
+          } else smooth(this.door.gain.gain, 0, now)
+          continue
         }
+        let [sx, sy, sz] = position
+        const distance = Math.hypot(x - sx, y - sy, z - sz)
+        let amount = volume / (1 + (distance / radius) ** 2)
         if (name === 'gears' && this.taken?.[2]) amount = 0
         if (name === 'furin' && this.taken?.[1]) amount = 0
-        if (machine) amount *= x < -5.25 && x > -12.25 && Math.abs(z + 22.25) < 3.75 ? 1 : 0.07
-        else if (name === 'cafe') {
-          const doorway = Math.hypot(x - DOOR_X, z - DOOR_Z)
-          amount *= x > 4 && x < 11 && z > 0 && z < 8 ? 1 : 1 / (1 + (doorway / 1.5) ** 2)
+        if (outlet) {
+          // The washer and café leak out of their own doors. When inside
+          // the source room, listen directly without crossing its façade.
+          const [id, doorX, doorZ] = outlet
+          const local = this.field?.id === id ? this.inside : 0
+          const leak = 0.4 / (1 + (Math.hypot(x - doorX, z - doorZ) / 2.2) ** 2)
+          sx = doorX + (sx - doorX) * local
+          sz = doorZ + (sz - doorZ) * local
+          amount *= leak + (1 - leak) * local
+          const cutoff = 2050 + 13950 * local
+          this.route(layer, sx, sy, sz, amount, now, cutoff)
         } else {
-          amount *= 1 - this.inside * 0.82
+          this.route(layer, sx, sy, sz, amount, now)
         }
-        smooth(gain.gain, amount, now)
       }
     }
 
@@ -328,14 +403,13 @@ export class Soundscape {
     }
     if (!this.train) return
 
-    const { pan, gain } = this.train
     const distance = Math.hypot(x - trainX, y - 5.5, z + 35)
     const fade = Math.min(1, progress / 1.8, (RAIL_LENGTH - progress) / 2.2)
-    smooth(pan.positionX, trainX, now)
-    smooth(gain.gain, ((fade * 0.42) / (1 + (distance / 17) ** 2)) * (1 - this.inside * 0.76), now)
+    const volume = (fade * 0.42) / (1 + (distance / 17) ** 2)
+    this.route(this.train, trainX, 5.5, -35, volume, now)
   }
 
-  oneShot(name, { position, volume, rate = 1, offset = 0, room = false, footPan = 0 }) {
+  oneShot(name, { position, volume, rate = 1, offset = 0, room = false, footPan = 0, onMat = false }) {
     let buffer = this.buffers.get(name)
     if (this.ctx && (name === 'gong' || name === 'tick')) {
       this.clockSounds ??= {}
@@ -346,43 +420,56 @@ export class Soundscape {
     const source = this.ctx.createBufferSource()
     source.buffer = buffer
     source.playbackRate.value = rate
-    const gain = this.ctx.createGain()
+    let gain, tone, pan
+    if (name === 'rail' && position) {
+      ;({ gain, tone, pan } = this.emitter(...position))
+    } else {
+      gain = this.ctx.createGain()
+      if (position) {
+        pan = this.spatial(...position, room ? this.master : this.outdoor)
+      } else {
+        pan = this.ctx.createStereoPanner()
+        pan.pan.value = footPan
+        pan.connect(this.master)
+      }
+      if (onMat) {
+        // Fibres absorb the sharp attack, including the sound sent to the
+        // walls. Keep the character of the surface under the mat.
+        tone = this.ctx.createBiquadFilter()
+        tone.Q.value = -4
+        tone.frequency.value = 1150
+        gain.connect(tone).connect(pan)
+      } else gain.connect(pan)
+      if (room) pan.connect(this.roomSend)
+    }
     gain.gain.value = volume
     source.connect(gain)
-
-    let pan
-    if (position) {
-      pan = this.spatial(...position, room ? this.master : this.outdoor)
-    } else {
-      pan = this.ctx.createStereoPanner()
-      pan.pan.value = footPan
-      pan.connect(this.master)
-    }
-    gain.connect(pan)
-    if (room) pan.connect(this.roomSend)
-
     source.onended = () => {
       source.disconnect()
       gain.disconnect()
+      tone?.disconnect()
       pan.disconnect()
     }
     source.start(0, offset)
-    return { gain, pan }
+    return { gain, tone, pan }
   }
 
-  step(type) {
+  step(type, onMat = false) {
     if (this.ctx?.state !== 'running') return
     const volume = { wet: 0.26, wood: 0.14, tile: 0.162, splash: 0.19 }[type]
     if (!volume) return
     this.foot *= -1
     const variant = type === 'wood' ? '' : ['', '2', '3'][Math.floor(Math.random() * 3)]
-    if (type === 'splash') this.oneShot('wet' + variant, { volume: 0.12, rate: 0.9 + Math.random() * 0.16 })
+    if (type === 'splash' && !onMat)
+      this.oneShot('wet' + variant, { volume: 0.12, rate: 0.9 + Math.random() * 0.16 })
     // Shorter, brighter sole impact on a hard tiled floor.
-    this.oneShot(type === 'tile' ? 'wet' + variant : type + variant, {
-      volume: volume * (0.85 + Math.random() * 0.26),
-      rate: (type === 'tile' ? 1.15 : 0.91) + Math.random() * 0.17,
+    const clip = type === 'tile' || (onMat && type === 'splash') ? 'wet' : type
+    this.oneShot(clip + variant, {
+      volume: volume * (onMat ? 0.64 : 1) * (0.85 + Math.random() * 0.26),
+      rate: (onMat ? 0.83 : type === 'tile' ? 1.15 : 0.91) + Math.random() * 0.17,
       footPan: this.foot * 0.17,
-      room: type === 'wood' || type === 'tile',
+      room: onMat || type === 'wood' || type === 'tile',
+      onMat,
     })
   }
 

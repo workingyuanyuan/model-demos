@@ -1,3 +1,7 @@
+import { walls, sight } from './sight'
+import { rainTracks } from './tracks'
+import { photoShop } from './photo'
+import { glazing } from './glazing'
 import { guide } from './guide'
 import { east } from './east'
 import { trim } from './trim'
@@ -50,9 +54,13 @@ async function run() {
   await stage(39, '布置夜市與河岸')
   west(tools)
   trim(tools)
+  await photoShop(tools)
+  const windows = glazing(scene, low)
   const mirrors = salonMirrors(scene, low)
   await stage(46, '整合街景模型')
+  const solids=walls(scene)
   batch(scene)
+  sight(scene,solids)
   const story = ninth(scene, block, sound)
   blocks.push(story.gate)
   await stage(53, '計算日照與陰影')
@@ -61,6 +69,7 @@ async function run() {
   const traffic = transit()
   scene.add(train, city.ferry, traffic.root, ...mirrors)
   const jar = { value: false }
+  const tracks = rainTracks(scene)
   const key = await light(scene, probes, low, jar)
   scene.add(key.target)
   const reflected = new T.WebGLRenderTarget(1, 1, {
@@ -107,7 +116,7 @@ async function run() {
   addEventListener('resize', resize)
   $('#quality').onchange = resize
   resize()
-  const player = walk(camera, blocks, sound, ground, puddle)
+  const player = walk(camera, blocks, sound, ground, puddle, tracks)
   const showHint = guide()
   let last = performance.now(),
     time = 0,
@@ -145,7 +154,9 @@ async function run() {
       renderer.render(story.finale.scene, camera)
     } else {
       camera.layers.disable(2)
+      camera.layers.disable(3)
       ground.reflect(renderer, camera, time)
+      windows(renderer, camera)
       if (Math.abs(player.z - 15.5) < 4.3 && player.x < -3.4 && player.x > -12.3) camera.layers.enable(2)
       renderer.setRenderTarget(target)
       renderer.render(scene, camera)
@@ -173,6 +184,7 @@ async function run() {
   if (import.meta.env.DEV)
     window.studio = {
       THREE: T,
+      tracks,
       camera,
       player,
       sound,

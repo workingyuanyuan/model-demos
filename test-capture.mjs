@@ -9,7 +9,7 @@ const out = 'shots/' + tag
 mkdirSync(out, { recursive: true })
 const width = Number(process.env.WIDTH || 864)
 const { browser, page, errors } = await openPage({
-  viewport: { width, height: Math.round(width * 9 / 16) },
+  viewport: { width, height: Math.round((width * 9) / 16) },
 })
 try {
   page.on('pageerror', console.error)
@@ -52,23 +52,29 @@ try {
     const { image, ...sample } = await page.evaluate(([dt, pose]) => advance(dt, pose), [dt, pose])
     writeFileSync(out + '/' + name + '.jpg', Buffer.from(image, 'base64'))
     results.push({ name, ...sample })
-    console.log(name, Math.round(sample.ms), sample.calls, sample.triangles, sample.at.map(v=>v.toFixed(2)).join(','))
+    console.log(
+      name,
+      Math.round(sample.ms),
+      sample.calls,
+      sample.triangles,
+      sample.at.map((v) => v.toFixed(2)).join(','),
+    )
   }
   if (mode === 'bench') {
     const route = [
-      ['street', .82, 12.48, .086, -.047],
-      ['records', 2.42, 14.6, -1.22, -.08],
+      ['street', 0.82, 12.48, 0.086, -0.047],
+      ['records', 2.42, 14.6, -1.22, -0.08],
       ['threshold', 4.75, 11.75, -1.57, -1.07],
-      ['counter', 9.48, 11.75, 1.55, -.18],
-      ['east', 61, 15, 0, -.045],
-      ['west', -71, -4.5, 1.5, -.04],
-      ['boulevard', 21, 33.6, 0, -.03],
+      ['counter', 9.48, 11.75, 1.55, -0.18],
+      ['east', 61, 15, 0, -0.045],
+      ['west', -71, -4.5, 1.5, -0.04],
+      ['boulevard', 21, 33.6, 0, -0.03],
     ]
     for (let i = 0; i < 3; i++) {
       for (const [id, ...pose] of route) await frame(id + i, pose)
     }
   }
-  writeFileSync(out + '/metrics.json', JSON.stringify({width, results}, null, 2))
+  writeFileSync(out + '/metrics.json', JSON.stringify({ width, results }, null, 2))
   assert.deepEqual(errors, [])
 } finally {
   await browser.close()

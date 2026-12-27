@@ -1,3 +1,4 @@
+import { darkrooms } from './layout'
 import BakeWorker from './bake-worker?worker&inline'
 import * as THREE from 'three'
 
@@ -75,22 +76,33 @@ export async function bake(scene, onProgress) {
   const worker = new BakeWorker()
 
   try {
-    const { pixels, width, height, depth } = await new Promise((resolve, reject) => {
+    const [street, city, ...interiors] = await new Promise((resolve, reject) => {
       worker.onmessage = ({ data }) => {
         if (typeof data === 'number') onProgress(data)
         else resolve(data)
       }
       worker.onerror = ({ message }) => reject(new Error(message))
       worker.onmessageerror = () => reject(new Error('Could not read the baked lighting texture'))
-      worker.postMessage({ meshes, colors }, transfers)
+      worker.postMessage({ meshes, colors, shops: darkrooms.map((r) => r[1]) }, transfers)
     })
-    const texture = new THREE.Data3DTexture(pixels, width, height, depth)
-    texture.format = THREE.RGBAFormat
-    texture.type = THREE.UnsignedByteType
-    texture.minFilter = THREE.LinearFilter
-    texture.magFilter = THREE.LinearFilter
-    texture.needsUpdate = true
-    return texture
+    function field({ pixels, width, height, depth }) {
+      const texture = new THREE.Data3DTexture(pixels, width, height, depth)
+      texture.format = THREE.RGBAFormat
+      texture.type = THREE.UnsignedByteType
+      texture.minFilter = THREE.LinearFilter
+      texture.magFilter = THREE.LinearFilter
+      texture.needsUpdate = true
+      return texture
+    }
+    const tile = interiors[0]
+    const size = tile.pixels.length
+    const pixels = new Uint8Array(size * interiors.length)
+    interiors.forEach((p, i) => pixels.set(p.pixels, i * size))
+    return {
+      street: field(street),
+      city: field(city),
+      interiors: field({ ...tile, pixels, depth: tile.depth * interiors.length }),
+    }
   } finally {
     worker.terminate()
   }

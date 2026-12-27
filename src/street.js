@@ -544,7 +544,11 @@ export function batch(scene) {
     remove = []
   scene.traverse((o) => {
     if (o.userData.moving || !o.isMesh || o.material.transparent || o.isInstancedMesh) return
-    const key = o.material.uuid + o.castShadow + o.receiveShadow
+    // A single city-wide material batch defeats frustum culling in every
+    // view, including the virtual cameras. Retain metre-space finish UVs.
+    const e = o.matrixWorld.elements
+    const cell = scene.isScene ? [Math.floor((e[12] + 9) / 28), Math.floor((e[14] + 7) / 28)] : ''
+    const key = o.material.uuid + o.castShadow + o.receiveShadow + cell
     if (!groups.has(key)) groups.set(key, [])
     groups.get(key).push(o)
   })

@@ -1,4 +1,4 @@
-import { roomAt, flooring } from './layout'
+import { roomAt, flooring, inward } from './layout'
 import { MathUtils, Vector2 } from 'three'
 const $ = (s) => document.querySelector(s)
 const eyeHeight = 1.56
@@ -7,7 +7,7 @@ const runSpeed = 5.5
 const jumpSpeed = 3.5
 const gravity = 12
 
-export function walk(camera, blocks, sound, ground, puddle) {
+export function walk(camera, blocks, sound, ground, puddle, tracks) {
   const p = { x: 0.82, y: 0, z: 12.48, yaw: 0.086, pitch: -0.047, tick }
   const keys = new Set(),
     joy = new Vector2(),
@@ -213,11 +213,12 @@ export function walk(camera, blocks, sound, ground, puddle) {
       stride += (length / stepLength) * Math.PI
     }
     const room = roomAt(p.x, p.z)
-    const inside = room ? MathUtils.smoothstep(Math.abs(p.x) - Math.abs(room[1]), -0.35, 1.35) : 0
+    const inside = room ? MathUtils.smoothstep(inward(room, p.x, p.z), -0.35, 1.35) : 0
     if (landed || Math.floor(stride / Math.PI) > Math.floor(old / Math.PI)) {
       const type = room && inside > 0.3 ? flooring(room[0]) : puddle(p.x, p.z) ? 'splash' : 'wet'
       if (type === 'splash') ground.splash(p.x, p.z)
-      sound.step(type)
+      const mat = tracks.contact(t, room, p.x, p.z, p.yaw, type === 'splash')
+      sound.step(type, mat)
       if (landed) stride = Math.ceil(stride / Math.PI) * Math.PI
     }
     moving = MathUtils.damp(moving, inAir ? 0 : Math.min(1, speed / 1.4), 9, dt)
@@ -235,7 +236,8 @@ export function walk(camera, blocks, sound, ground, puddle) {
       -sw * 0.016,
       'YXZ',
     )
-    sound.update(dt, p.x, eyeHeight + p.y, p.z, p.yaw, inside)
+    sound.update(dt, p.x, eyeHeight + p.y, p.z, p.yaw, inside, room)
+    tracks.update(t)
     return inside
   }
   return p

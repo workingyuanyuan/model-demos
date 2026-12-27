@@ -1,3 +1,4 @@
+import { darkrooms } from './layout'
 import { surfaceTexture, finishOf, applyFinish } from './surfaces'
 import { asset } from './assets'
 import * as T from 'three'
@@ -84,6 +85,25 @@ export async function light(scene, probes, low, jar) {
   light.shadow.normalBias = 0.016
   scene.add(light)
   scene.fog = new T.FogExp2(0xffc79e, 0.0095)
+  // Pack the separate shop volumes along Z. The margin keeps the two
+  // neighbouring trilinear samples inside the same tile at either edge.
+  const rooms = darkrooms
+    .map(
+      ([, x], i) => `
+    if(abs(p.x - ${x.toFixed(2)})<5.6 && abs(p.z-28.)<5.6 && p.y<5.7){
+      vec3 local=(p+n*.28-vec3(${x.toFixed(2)},0.,28.))/vec3(12.,6.,12.)+vec3(.5,0.,.5);
+      float edge=max(max(abs(local.x-.5),abs(local.z-.5)),local.y-.5);
+      local.z=(local.z+${i}.0)/${darkrooms.length}.0;
+      bounce=mix(bounce,texture(roomGI,local),1.-smoothstep(.36,.47,edge));
+      // Approximate the soft strip lights as two finite ceiling sources.
+      vec3 L=vec3(1.65-abs(p.x - ${x.toFixed(2)}),3.03-p.y,clamp(p.z,25.7,29.6)-p.z);
+      float hood=smoothstep(24.8,25.,p.z)*(1.-smoothstep(30.42,31.3,p.z))*(1.-smoothstep(3.,3.35,p.y));
+      hood*=1.-smoothstep(${(darkrooms[i][3] / 2 - 0.23).toFixed(2)},${(darkrooms[i][3] / 2).toFixed(2)},abs(p.x - ${x.toFixed(2)}));
+      L.x*=sign(p.x - ${x.toFixed(2)});
+      bounce.rgb+=vec3(.42,.335,.225)*hood*(.28+.72*max(dot(n,normalize(L+1.e-5)),0.))/(1.+dot(L,L)*.46);
+    }`,
+    )
+    .join('\n')
   const patched = new Set()
   scene.traverse((o) => {
     const m = o.material
@@ -96,9 +116,11 @@ export async function light(scene, probes, low, jar) {
     m.onBeforeCompile = (s) => {
       setup.call(m, s)
       if (finish) applyFinish(s, finishMap, finish, m.userData.indoor)
-      s.uniforms.gi = { value: probes }
+      s.uniforms.gi = { value: probes.street }
+      s.uniforms.cityGI = { value: probes.city }
+      s.uniforms.roomGI = { value: probes.interiors }
       s.fragmentShader =
-        'uniform highp sampler3D gi;\n' +
+        'uniform highp sampler3D gi,cityGI,roomGI;\n' +
         s.fragmentShader
           .replace('#include <lights_fragment_begin>', m.userData.indoor ? indoor : outdoor)
           .replace(
@@ -110,8 +132,13 @@ export async function light(scene, probes, low, jar) {
     vec3 uvw=(p+n*.32+vec3(14.,0.,30.))/vec3(28.,12.,54.);
     vec4 bounce=texture(gi,uvw);
     float fade=smoothstep(.44,.52,max(abs(uvw.z-.5),abs(uvw.x-.5)));
-    float openSky=mix(bounce.a,.61,fade);
-    bounce.rgb*=1.-fade;
+    vec3 block=(p+n*1.04+vec3(148.,0.,52.))/vec3(296.,16.,100.);
+    vec4 area=texture(cityGI,block);
+    float high=smoothstep(.74,1.,block.y);
+    area=mix(vec4(area.rgb*.76,.09+.86*area.a),vec4(0.,0.,0.,.76),high);
+    bounce=mix(bounce,area,max(fade,smoothstep(.77,.99,uvw.y)));
+    ${rooms}
+    float openSky=bounce.a;
     irradiance+=PI*(bounce.rgb*2.+vec3(.035,.045,.07)+vec3(.54,.68,1.)*openSky*(.75+.33*n.y));
     radiance+=vec3(.31,.39,.55)*(.18+openSky);
    `,
