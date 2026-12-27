@@ -2,7 +2,7 @@ import * as T from 'three'
 
 // Extract the large, continuous faces of opaque axis-aligned boxes before
 // batching. Leave animated parts, panes, signs and trees out of the occluders.
-export function walls(scene) {
+export function occluders(scene) {
   const planes = []
   scene.updateMatrixWorld(true)
   scene.traverseVisible((o) => {
@@ -20,54 +20,97 @@ export function walls(scene) {
       return
     const size = o.geometry.parameters
     if (!size) return
-    const a = new T.Box3().setFromObject(o)
+    if (!o.geometry.boundingBox) o.geometry.computeBoundingBox()
+    const a = o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld)
     const low = a.min.toArray(),
       high = a.max.toArray()
     for (let i = 0; i < 3; i++) {
-      const j = (i + 1) % 3,
-        k = (i + 2) % 3
-      if (high[j] - low[j] < 2.4 || high[k] - low[k] < 2.4) continue
+      const j = i === 0 ? 2 : 0,
+        k = i === 1 ? 2 : 1
+      if (high[j] - low[j] < 1.6 || high[k] - low[k] < 1.7) continue
       planes.push({ i, j, k, low, high })
     }
   })
-  return planes
+  return makeOccluders(planes)
 }
 
-// Project an entire AABB back to the nearer face of a wall. Discard only
-// when *both* ends of the projected interval are inside on both axes.
-function covered(lo, hi, axis, eye, near, far, min, max) {
-  const a = lo[axis] - eye,
-    b = hi[axis] - eye
-  return eye + a * (a < 0 ? near : far) > min + 0.025 && eye + b * (b < 0 ? far : near) < max - 0.025
-}
-function hidden(lo, hi, eye, wall) {
-  const { i, j, k, low, high } = wall
-  const v = eye[i]
-  let near, far
-  if (v < low[i] && lo[i] > high[i]) {
-    near = (low[i] - v) / (lo[i] - v)
-    far = (low[i] - v) / (hi[i] - v)
-  } else if (v > high[i] && hi[i] < low[i]) {
-    near = (v - high[i]) / (v - hi[i])
-    far = (v - high[i]) / (v - lo[i])
-  } else return false
-  return (
-    covered(lo, hi, j, eye[j], near, far, low[j], high[j]) &&
-    covered(lo, hi, k, eye[k], near, far, low[k], high[k])
-  )
+// Project opaque faces onto six unit planes centred on the current eye. In
+// slope space each face is a rectangle. For a given object we only join
+// intervals from faces that (1) are nearer than its closest point and
+// (2) cover its full projected height. Gaps in a row remain visible.
+// The reflected eye can sit behind a solid wall on the clipped side of
+// the window. Such a wall is not an occluder for that view.
+function makeOccluders(planes) {
+  const bins = Array.from({ length: 6 }, () => [])
+  const eye = [0, 0, 0]
+  const corner = new T.Vector3()
+  const sort = (a, b) => a.left - b.left
+  function prepare(camera, clip) {
+    camera.position.toArray(eye)
+    for (const bin of bins) bin.length = 0
+    const near =
+      camera.near *
+      Math.hypot(1, 1 / camera.projectionMatrix.elements[0], 1 / camera.projectionMatrix.elements[5])
+    for (const face of planes) {
+      const { i, j, k, low, high } = face
+      const side = eye[i] < low[i] ? 1 : -1
+      const distance = side === 1 ? low[i] - eye[i] : eye[i] - high[i]
+      if (distance < near || distance > 36) continue
+      if (clip) {
+        const n = clip.normal
+        corner.set(n.x > 0 ? low[0] : high[0], n.y > 0 ? low[1] : high[1], n.z > 0 ? low[2] : high[2])
+        if (clip.distanceToPoint(corner) < 0.002) continue
+      }
+      const scale = 1 / distance
+      face.distance = distance
+      face.left = (low[j] - eye[j] + 0.001) * scale
+      face.right = (high[j] - eye[j] - 0.001) * scale
+      face.bottom = (low[k] - eye[k] + 0.001) * scale
+      face.top = (high[k] - eye[k] - 0.001) * scale
+      bins[2 * i + (side > 0 ? 0 : 1)].push(face)
+    }
+    for (const bin of bins) bin.sort(sort)
+  }
+  function hidden(lo, hi) {
+    for (let i = 0; i < 3; i++) {
+      const side = eye[i] < lo[i] ? 1 : -1
+      const d = side > 0 ? lo[i] - eye[i] : eye[i] - hi[i]
+      if (d < 0.01) continue
+      const j = i === 0 ? 2 : 0
+      const k = i === 1 ? 2 : 1
+      const near = 1 / d
+      const far = 1 / (side > 0 ? hi[i] - eye[i] : eye[i] - lo[i])
+      const a = lo[j] - eye[j],
+        b = hi[j] - eye[j]
+      const c = lo[k] - eye[k],
+        e = hi[k] - eye[k]
+      let left = a * (a < 0 ? near : far)
+      const right = b * (b < 0 ? far : near)
+      const bottom = c * (c < 0 ? near : far)
+      const top = e * (e < 0 ? far : near)
+      for (const face of bins[2 * i + (side > 0 ? 0 : 1)]) {
+        if (face.left > left) break
+        if (face.distance + 0.004 >= d || face.bottom > bottom || face.top < top) continue
+        if (face.right >= right) return true
+        if (face.right > left) left = face.right
+      }
+    }
+    return false
+  }
+  return { prepare, hidden }
 }
 
-export function sight(scene, planes) {
+export function sight(scene, occlusion) {
   const staticParts = []
   scene.updateMatrixWorld(true)
   scene.traverseVisible((o) => {
-    if (!o.isMesh || o.material.transparent || o.userData.moving || o.isInstancedMesh || !o.frustumCulled)
-      return
+    if (!o.isMesh || o.userData.moving || !o.frustumCulled) return
     const box = new T.Box3().setFromObject(o)
     staticParts.push({ o, box, lo: box.min.toArray(), hi: box.max.toArray() })
   })
   const frustum = new T.Frustum(),
     matrix = new T.Matrix4()
+  const crop = new T.Matrix4()
   const stack = []
   const enclosed = []
   scene.onBeforeRender = (renderer, _, camera) => {
@@ -84,14 +127,22 @@ export function sight(scene, planes) {
         skipped.push(object)
       }
     }
-    const eye = camera.position.toArray()
-    frustum.setFromProjectionMatrix(
-      matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
-    )
-    const local = planes.filter(({ low, high }) => eye.every((x, i) => x > low[i] - 14 && x < high[i] + 14))
+    matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+    const target = renderer.getRenderTarget()
+    // Match the padded pixel footprint used by the glass pass. The actual
+    // projection remains unchanged for texture lookup and shadow mapping.
+    if (camera.userData.glazing && target?.scissorTest) {
+      const { x, y, z: w, w: h } = target.scissor
+      const sx = target.width / w,
+        sy = target.height / h
+      crop.makeScale(sx, sy, 1).setPosition(sx - 1 - (2 * x) / w, sy - 1 - (2 * y) / h, 0)
+      matrix.premultiply(crop)
+    }
+    frustum.setFromProjectionMatrix(matrix)
+    occlusion.prepare(camera, camera.userData.glazing && frustum.planes[5])
     for (const { o, box, lo, hi } of staticParts) {
-      if (!o.visible) continue
-      if (!frustum.intersectsBox(box) || local.some((w) => hidden(lo, hi, eye, w))) {
+      if (!o.visible || !camera.layers.test(o.layers)) continue
+      if (!frustum.intersectsBox(box) || occlusion.hidden(lo, hi)) {
         o.visible = false
         skipped.push(o)
       }

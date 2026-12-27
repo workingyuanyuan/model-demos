@@ -1,5 +1,5 @@
 import { neighborhood } from './neighborhood'
-import { walls, sight } from './sight'
+import { occluders, sight } from './sight'
 import { doubleExposure } from './double'
 import { rainTracks } from './tracks'
 import { photoShop } from './photo'
@@ -59,10 +59,10 @@ async function run() {
   neighborhood(tools)
   await photoShop(tools)
   const double = doubleExposure(tools, sound)
-  const windows = glazing(scene, low)
+  const solids = occluders(scene)
+  const windows = glazing(scene, low, solids)
   const mirrors = salonMirrors(scene, low)
   await stage(46, '整合街景模型')
-  const solids = walls(scene)
   batch(scene)
   const enclosure = sight(scene, solids)
   const story = ninth(scene, block, sound)
@@ -198,6 +198,7 @@ async function run() {
   if (import.meta.env.DEV)
     window.studio = {
       THREE: T,
+      solids,
       double,
       tracks,
       camera,

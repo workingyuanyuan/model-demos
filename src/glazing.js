@@ -96,7 +96,7 @@ function glassMaterial(residue) {
 // One oblique frustum per nearby facade, shared by its panes. Reflector supplies
 // the clipped view and the world-to-texture matrix. A separate layer keeps
 // windows out of one another, puddles and the salon's story camera.
-export function glazing(scene, low) {
+export function glazing(scene, low, occlusion) {
   const residue = wash(),
     groups = new Map(),
     forward = new T.Vector3(0, 0, 1)
@@ -108,7 +108,8 @@ export function glazing(scene, low) {
     const key = [normal.x.toFixed(0), normal.z.toFixed(0), normal.dot(point).toFixed(2)].join('/')
     if (!groups.has(key)) groups.set(key, { normal, point, material: glassMaterial(residue), bounds: [] })
     const group = groups.get(key)
-    group.bounds.push(new T.Box3().setFromObject(o))
+    const box = new T.Box3().setFromObject(o)
+    group.bounds.push({ box, lo: box.min.toArray(), hi: box.max.toArray() })
     o.material = group.material
     o.layers.set(3)
     o.castShadow = false
@@ -127,8 +128,8 @@ export function glazing(scene, low) {
       y0 = h,
       x1 = 0,
       y1 = 0
-    for (const box of group.bounds) {
-      if (!frustum.intersectsBox(box)) continue
+    for (const { box, visible } of group.bounds) {
+      if (!visible) continue
       for (let i = 0; i < 8; i++) {
         corner.set(
           (i & 1 ? box.min : box.max).x,
@@ -172,14 +173,19 @@ export function glazing(scene, low) {
       matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
     )
     renderer.getDrawingBufferSize(buffer)
+    // A pane behind the next shop's partition must not use up a camera.
+    occlusion.prepare(camera)
     const visible = []
     for (const g of groups.values()) {
       g.material.uniforms.live.value = 0
       const d = dir.subVectors(camera.position, g.point).dot(g.normal)
       if (Math.abs(d) < 0.025) continue
       g.distance = Infinity
-      for (const b of g.bounds)
-        if (frustum.intersectsBox(b)) g.distance = Math.min(g.distance, b.distanceToPoint(camera.position))
+      for (const b of g.bounds) {
+        const distance = b.box.distanceToPoint(camera.position)
+        b.visible = frustum.intersectsBox(b.box) && !occlusion.hidden(b.lo, b.hi)
+        if (b.visible) g.distance = Math.min(g.distance, distance)
+      }
       if (g.distance < 9) {
         g.side = Math.sign(d)
         visible.push(g)
@@ -188,6 +194,7 @@ export function glazing(scene, low) {
     visible.sort((a, b) => a.distance - b.distance)
     for (const [i, g] of visible.slice(0, mirrors.length).entries()) {
       const mirror = mirrors[i]
+      mirror.camera.userData.glazing = true
       mirror.position.copy(g.point)
       mirror.quaternion.setFromUnitVectors(forward, dir.copy(g.normal).multiplyScalar(g.side))
       mirror.updateMatrixWorld()
