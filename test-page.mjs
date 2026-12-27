@@ -3,7 +3,9 @@ import { chromium } from 'playwright'
 // Launch Chrome and collect every page error and console error in `errors`.
 export async function openPage(options) {
   const browser = await chromium.launch({
-    channel: process.env.CHROME_CHANNEL || 'chrome',
+    ...(process.env.CHROME_PATH
+      ? { executablePath: process.env.CHROME_PATH }
+      : { channel: process.env.CHROME_CHANNEL || 'chrome' }),
     args: ['--enable-unsafe-swiftshader'],
   })
   const page = await browser.newPage({ viewport: { width: 640, height: 400 }, ...options })
