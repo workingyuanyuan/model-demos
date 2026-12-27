@@ -1,0 +1,83 @@
+import assert from 'node:assert/strict'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { openPage, manualFrames } from './test-page.mjs'
+
+// Look toward the glass with the bus behind the camera. The only optical
+// path from the bus to the centre of this frame is via the reflected view.
+const { browser, page, errors } = await openPage({
+  viewport: { width: 640, height: 360 },
+  reducedMotion: 'reduce',
+})
+try {
+  await manualFrames(page)
+  await page.goto(process.argv[2] || 'http://localhost:5173/')
+  await page.waitForFunction(() => window.studio && window.nextFrame)
+  await page.keyboard.press('a')
+  await page.waitForFunction(() => studio.sound.buffers.size === 19)
+  const result = await page.evaluate(() => {
+    const { player: p, tracks, renderer, traffic, blocks, scene } = studio
+    const canvas = renderer.domElement
+    const images = {}
+    const clock = performance.now()
+    const runTraffic = traffic.update
+    traffic.update = () => runTraffic(4.04)
+    if (!blocks.some(([l, r, b, f]) => l < 68 && r > 68 && b < 27.8 && f > 27.8))
+      throw Error('A view from inside the solid apartment building is accessible')
+    function frame(name) {
+      nextFrame(clock)
+      images[name] = canvas.toDataURL('image/jpeg', 0.96).split(',')[1]
+    }
+    function glass() {
+      const gl = renderer.getContext()
+      const pixels = new Uint8Array(160 * 72 * 4)
+      gl.readPixels(canvas.width / 2 - 80, canvas.height / 2 - 36, 160, 72, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+      return pixels
+    }
+    Object.assign(p, { x: 18.19, z: 32.16, yaw: -0.24, pitch: -0.045 })
+    frame('bus')
+    const on = glass()
+    traffic.bus.visible = false
+    frame('empty')
+    const off = glass()
+    traffic.bus.visible = true
+    let changed = 0
+    for (let i = 0; i < on.length; i += 4) if (Math.abs(on[i + 1] - off[i + 1]) > 5) changed++
+    // Walk in from the pavement. Nothing in the test writes to the mark pool.
+    Object.assign(p, { x: 21, z: 32.24, yaw: 0, pitch: -0.1 })
+    const key = (code, down) => window.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code }))
+    let t = 0
+    key('KeyW', true)
+    for (let i = 0; i < 220 && p.z > 28.33; i++) p.tick(0.025, (t += 0.025))
+    key('KeyW', false)
+    for (let i = 0; i < 20; i++) p.tick(0.025, (t += 0.025))
+    if (p.z > 28.5) throw Error('Door blocked')
+    const marks = tracks.marks.filter((o) => o.visible)
+    if (!marks.some((o) => o.userData.mat && o.position.y > 0.062)) throw Error('Dry mat')
+    if (!marks.some((o) => o.scale.x < 0) || !marks.some((o) => o.scale.x > 0)) throw Error('Missing foot')
+    const mat = marks.find((o) => o.userData.mat)
+    const first = mat.material.opacity
+    p.yaw = Math.PI - 0.13
+    p.pitch = -0.79
+    frame('reverse-mat')
+    p.pitch = -0.05
+    frame('reverse-street')
+    let reverse = false
+    scene.traverse((o) => {
+      if (o.isMesh && o.layers.isEnabled(3) && o.material.uniforms.live.value > 0) reverse = true
+    })
+    if (!reverse) throw Error('Glass not reflecting from inside')
+    tracks.update(t + 25)
+    if (mat.material.opacity >= first || !mat.visible) throw Error('Abrupt evaporation')
+    tracks.update(t + 50)
+    if (tracks.marks.some((o) => o.visible)) throw Error('Permanent footprints')
+    return { images, changed, contacts: marks.length }
+  })
+  mkdirSync('shots', { recursive: true })
+  for (const [name, jpg] of Object.entries(result.images))
+    writeFileSync('shots/rain-' + name + '.jpg', Buffer.from(jpg, 'base64'))
+  assert.deepEqual(errors, [])
+  assert.ok(result.changed > 500, 'Missing bus in the glass: ' + result.changed)
+  console.log('Bus changed', result.changed, 'of 11520 green samples. Wet contacts:', result.contacts)
+} finally {
+  await browser.close()
+}

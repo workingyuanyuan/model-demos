@@ -1,6 +1,6 @@
 // Fixed steps through the development build. Read back the actual display canvas
 // synchronously after each frame (WebGL discards it when control returns to RAF).
-import { openPage } from './test-page.mjs'
+import { openPage, manualFrames } from './test-page.mjs'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 
@@ -16,14 +16,7 @@ try {
   page.on('console', (m) => {
     if (m.type() === 'error') console.error(m.text().slice(0, 400))
   })
-  await page.addInitScript(() => {
-    const schedule = window.requestAnimationFrame
-    window.requestAnimationFrame = (callback) => {
-      if (callback.name !== 'draw') return schedule(callback)
-      window.nextFrame = callback
-      return 1
-    }
-  })
+  await manualFrames(page)
   await page.goto(url)
   await page.waitForFunction(() => window.studio && window.nextFrame, null, { timeout: 180000 })
   await page.keyboard.press('a')
@@ -69,6 +62,17 @@ try {
     )
   }
   if (mode === 'bench') {
+    // The baseline has no turn-induced roll. These instantaneous changes
+    // between tripod poses are not player turns. Preserve the same idle bob.
+    await page.evaluate(() => {
+      const { player, camera } = studio
+      const tick = player.tick
+      player.tick = (dt, t) => {
+        const inside = tick(dt, t)
+        camera.rotation.z = 0
+        return inside
+      }
+    })
     const route = [
       ['street', 0.82, 12.48, 0.086, -0.047],
       ['records', 2.42, 14.6, -1.22, -0.08],

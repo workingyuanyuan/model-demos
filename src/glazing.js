@@ -113,6 +113,47 @@ export function glazing(scene, low) {
     o.layers.set(3)
     o.castShadow = false
   })
+  const buffer = new T.Vector2()
+  const corner = new T.Vector4()
+  // For points on the mirror plane the virtual camera reverses screen X
+  // and preserves Y, including under camera roll. Rasterise only the union
+  // of the panes, plus a border for wet refraction and bilinear filtering.
+  function crop(target, group, camera) {
+    const w = Math.min(buffer.x, low ? 384 : 832)
+    const h = Math.min(buffer.y, low ? 240 : 520)
+    if (w !== target.width || h !== target.height) target.setSize(w, h)
+    target.scissorTest = false
+    let x0 = w,
+      y0 = h,
+      x1 = 0,
+      y1 = 0
+    for (const box of group.bounds) {
+      if (!frustum.intersectsBox(box)) continue
+      for (let i = 0; i < 8; i++) {
+        corner.set(
+          (i & 1 ? box.min : box.max).x,
+          (i & 2 ? box.min : box.max).y,
+          (i & 4 ? box.min : box.max).z,
+          1,
+        )
+        corner.applyMatrix4(camera.matrixWorldInverse).applyMatrix4(camera.projectionMatrix)
+        if (corner.w < camera.near) return
+        const x = w * (0.5 - (0.5 * corner.x) / corner.w)
+        const y = h * (0.5 + (0.5 * corner.y) / corner.w)
+        x0 = Math.min(x, x0)
+        y0 = Math.min(y, y0)
+        x1 = Math.max(x, x1)
+        y1 = Math.max(y, y1)
+      }
+    }
+    const pad = Math.ceil(Math.max(w, h) * 0.03) + 2
+    x0 = Math.max(0, Math.floor(x0) - pad)
+    y0 = Math.max(0, Math.floor(y0) - pad)
+    x1 = Math.min(w, Math.ceil(x1) + pad)
+    y1 = Math.min(h, Math.ceil(y1) + pad)
+    target.scissor.set(x0, y0, x1 - x0, y1 - y0)
+    target.scissorTest = true
+  }
   const mirrors = Array.from(
     { length: low ? 1 : 2 },
     () =>
@@ -130,6 +171,7 @@ export function glazing(scene, low) {
     frustum.setFromProjectionMatrix(
       matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
     )
+    renderer.getDrawingBufferSize(buffer)
     const visible = []
     for (const g of groups.values()) {
       g.material.uniforms.live.value = 0
@@ -149,6 +191,7 @@ export function glazing(scene, low) {
       mirror.position.copy(g.point)
       mirror.quaternion.setFromUnitVectors(forward, dir.copy(g.normal).multiplyScalar(g.side))
       mirror.updateMatrixWorld()
+      crop(mirror.getRenderTarget(), g, camera)
       mirror.onBeforeRender(renderer, scene, camera)
       const uniforms = g.material.uniforms
       uniforms.project.value

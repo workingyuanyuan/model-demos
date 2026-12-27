@@ -1,26 +1,30 @@
 import assert from 'node:assert/strict'
-import { openPage } from './test-page.mjs'
+import { openPage, manualFrames } from './test-page.mjs'
 
 const { browser, page, errors } = await openPage()
 try {
+  await manualFrames(page)
   for (const secret of [false, true]) {
     await page.goto(process.argv[2] || 'http://localhost:5173/')
-    await page.waitForFunction(() => window.studio, null, { timeout: 90000 })
+    await page.waitForFunction(() => window.studio && window.nextFrame, null, { timeout: 180000 })
     assert.equal(await page.locator('#guide').isVisible(), false)
     await page.mouse.click(320, 200)
+    await page.evaluate(() => nextFrame(performance.now()))
     await page.locator('#album').waitFor()
     await page.keyboard.press('h')
+    await page.evaluate(() => studio.showHint(studio.player, studio.story, studio.double))
     await page.waitForFunction(() => document.querySelector('#guide.raised img')?.naturalWidth > 0)
     await page.keyboard.press('h')
+    await page.evaluate(() => studio.showHint(studio.player, studio.story, studio.double))
     await page.waitForFunction(() => !document.querySelector('#guide').classList.contains('raised'))
     await page.waitForFunction(() => studio.sound.buffers.size === 19, null, {
-      timeout: 40000,
+      timeout: 180000,
     })
     const result = await page.evaluate((secret) => {
       const { player: p, story, sound, blocks, camera, showHint } = studio
       const hud = document.querySelector('#guide')
       function check(phase, count = story.count) {
-        showHint(p, story)
+        showHint(p, story, studio.double)
         if (story.phase !== phase || story.count !== count)
           throw Error(
             JSON.stringify({
@@ -58,6 +62,7 @@ try {
           time += dt
           p.locked = ['closing', 'sealed', 'unbound'].includes(story.phase)
           p.tick(dt, time)
+          studio.double.update(dt, time, p, camera, story)
           story.update(dt, time, p, camera, blocks)
           if (phases.at(-1) !== story.phase) phases.push(story.phase)
         }

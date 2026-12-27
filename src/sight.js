@@ -69,12 +69,21 @@ export function sight(scene, planes) {
   const frustum = new T.Frustum(),
     matrix = new T.Matrix4()
   const stack = []
+  const enclosed = []
   scene.onBeforeRender = (renderer, _, camera) => {
     const skipped = []
     stack.push(skipped)
     // Shadows aren't clipped to the player's view. No nested changes while
     // rendering the salon, whose mirror can look behind the player.
     if (renderer.shadowMap.needsUpdate || camera.layers.isEnabled(2) || stack.length > 1) return
+    // Opaque shutters can hide an entire animated interior. Keep its real
+    // visibility in the story state and restore it after each render pass.
+    for (const { object, closed } of enclosed) {
+      if (object.visible && closed()) {
+        object.visible = false
+        skipped.push(object)
+      }
+    }
     const eye = camera.position.toArray()
     frustum.setFromProjectionMatrix(
       matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
@@ -91,4 +100,5 @@ export function sight(scene, planes) {
   scene.onAfterRender = () => {
     for (const o of stack.pop()) o.visible = true
   }
+  return (object, closed) => enclosed.push({ object, closed })
 }

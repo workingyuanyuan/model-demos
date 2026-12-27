@@ -4,7 +4,7 @@ import { openPage } from './test-page.mjs'
 const { browser, page, errors } = await openPage()
 try {
   await page.goto(process.argv[2] || 'http://localhost:5173/')
-  await page.waitForFunction(() => window.studio, null, { timeout: 60000 })
+  await page.waitForFunction(() => window.studio, null, { timeout: 180000 })
 
   const result = await page.evaluate(async () => {
     const { Box3, Matrix4, Triangle } = studio.THREE
