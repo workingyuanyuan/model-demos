@@ -81,8 +81,49 @@ export async function photoShop({ scene, block }) {
       emission,
     )
   }
+  // Different numbers on each slip and price card, batched as one
+  // material per sheet. Leave a gutter for the smaller mip levels.
+  function sheet(cols, rows, w, h, draw) {
+    const stock = paint(
+      canvasTexture(cols * w, rows * h, (g) => {
+        for (let i = 0; i < rows * cols; i++) {
+          g.save()
+          g.translate((i % cols) * w, Math.floor(i / cols) * h)
+          draw(g, i)
+          g.restore()
+        }
+      }),
+    )
+    return (i, ...args) => {
+      const tag = panel(stock, ...args)
+      tag.geometry = plane.clone()
+      const uv = tag.geometry.attributes.uv
+      for (let j = 0; j < uv.count; j++)
+        uv.setXY(
+          j,
+          ((i % cols) + 0.02 + 0.96 * uv.getX(j)) / cols,
+          1 - (Math.floor(i / cols) + 0.98 - 0.96 * uv.getY(j)) / rows,
+        )
+      return tag
+    }
+  }
   const film = card('#ecc353', '#9c2921', 'COLOR  400', '135  •  36 EXP.')
-  const label = card('#ede6ca', '#312631', '中古保証付', '税込  ¥ 12,800')
+  const prices = [
+    12800, 18500, 20800, 9400, 26500, 8800, 11300, 16700, 34700, 29900, 31200, 15700, 19700, 9800,
+  ]
+  const label = sheet(4, 8, 256, 128, (g, i) => {
+    const sale = i < prices.length
+    g.fillStyle = sale ? '#ede6ca' : '#f6e6cf'
+    g.fillRect(0, 0, 256, 128)
+    g.fillStyle = i % 5 === 0 ? '#8e241a' : '#263530'
+    g.textAlign = 'center'
+    g.font = 'bold 34px "Noto Sans CJK JP",sans-serif'
+    g.fillText(sale ? ['中古保証付', '整備済', '委託品'][i % 3] : '現像済', 128, 44)
+    g.fillRect(14, 56, 228, 2)
+    g.font = 'bold 37px monospace'
+    g.fillText(sale ? '¥' + prices[i].toLocaleString('ja-JP') : 'No. 0' + (618 + i), 128, 103)
+  })
+  let priceIndex = 0
   const back = card('#1c4344', '#feecc5', 'フィルム現像', 'D E V E L O P  /  P R I N T', 0.46)
   const service = card('#8b2a1e', '#f7eac3', '証明写真', '最短 10 分仕上げ')
   const photos = await Promise.all(
@@ -102,37 +143,36 @@ export async function photoShop({ scene, block }) {
     card('#eadfbe', '#251f20', 'レンズ', 'A-23  50mm'),
     card('#8d2f21', '#e6e3ce', '要修理', 'お預かり'),
     card('#d0cabc', '#313325', '雨音', '35 mm'),
-    card('#d8c9af', '#123839', '現像済', '№ 0063'),
+    card('#d8c9af', '#123839', '現像済', 'L  /  24枚'),
   ]
   const catalogue = card('#d4cfb8', '#3e3431', '雨音写真機店　品番', '11  ││┃││┃┃│  24')
-  const repair = paint(
-    canvasTexture(512, 704, (g, w, h) => {
-      g.fillStyle = '#ddccac'
-      g.fillRect(0, 0, w, h)
-      g.fillStyle = '#2f4647'
-      g.font = 'bold 52px "Noto Sans CJK JP",sans-serif'
-      g.fillText('修理お預り票', 32, 96)
-      g.font = '24px monospace'
-      g.fillText('No. 1136', 362, 54)
-      g.fillRect(28, 120, 454, 5)
-      for (const [i, t] of ['お名前', 'お電話', '機種', '故障内容', 'お見積り', 'お渡し日'].entries()) {
-        g.fillText(t, 35, 180 + 69 * i)
-        g.fillRect(34, 193 + 69 * i, 437, 2)
-      }
-      g.font = 'italic 39px serif'
-      g.fillText('AM − 7  ／ 1.8', 192, 315)
-      g.fillText('露出計', 192, 386)
-      g.fillStyle = '#9c301d'
-      g.font = 'bold 36px serif'
-      g.fillText('雨音写真機店', 40, 636)
-      g.strokeStyle = '#9c301d'
-      g.lineWidth = 6
-      g.beginPath()
-      g.arc(392, 597, 59, 0, 2 * pi)
-      g.stroke()
-      g.fillText('受付', 357, 610)
-    }),
-  )
+  const repair = sheet(3, 2, 256, 352, (g, n) => {
+    g.scale(0.5, 0.5)
+    g.fillStyle = '#ddccac'
+    g.fillRect(0, 0, 512, 704)
+    g.fillStyle = '#2f4647'
+    g.font = 'bold 52px "Noto Sans CJK JP",sans-serif'
+    g.fillText('修理お預り票', 32, 96)
+    g.font = '24px monospace'
+    g.fillText('No. ' + (1136 + n), 362, 54)
+    g.fillRect(28, 120, 454, 5)
+    for (const [i, t] of ['お名前', 'お電話', '機種', '故障内容', 'お見積り', 'お渡し日'].entries()) {
+      g.fillText(t, 35, 180 + 69 * i)
+      g.fillRect(34, 193 + 69 * i, 437, 2)
+    }
+    g.font = 'italic 39px serif'
+    g.fillText(['AM − 7  ／ 1.8', '28 mm', 'AM − 2', '50 mm', 'AM − 5', '135 mm'][n], 192, 315)
+    g.fillText(['露出計', 'くもり', '巻上げ', '絞り', 'シャッター', '清掃'][n], 192, 386)
+    g.fillStyle = '#9c301d'
+    g.font = 'bold 36px serif'
+    g.fillText('雨音写真機店', 40, 636)
+    g.strokeStyle = '#9c301d'
+    g.lineWidth = 6
+    g.beginPath()
+    g.arc(392, 597, 59, 0, 2 * pi)
+    g.stroke()
+    g.fillText('受付', 357, 610)
+  })
   const sign = paint(
     canvasTexture(2048, 240, (g) => {
       g.fillStyle = '#133d45'
@@ -191,6 +231,8 @@ export async function photoShop({ scene, block }) {
     box(dark, i, 2.54, 0.084, 0.994, 0.037, 0.036)
     if (i % 2 === 0) box(tube, i, 3.416, 0.66, 0.78, 0.026, 0.076)
   }
+  const speed = card('#18403f', '#f9e6b8', 'ネガフィルム', 'ISO 100  ／  400')
+  const pickup = card('#f4ead9', '#722919', 'お渡し口', 'お預り票をご用意ください')
   const plate = card('#173b42', '#fce6b1', '営 業 中', '10:00   —   19:00', 0.31)
   for (const s of [-1, 1]) {
     solid(wall, s * 3.51, 1.73, -d / 2, 0.18, 3.46, d)
@@ -218,12 +260,41 @@ export async function photoShop({ scene, block }) {
       box(dark, s * 2.18, y - 0.014, -0.31, 2.34, 0.046, 0.013)
       box(steel, s * 2.18, y - 0.036, -0.313, 2.34, 0.004, 0.021)
     }
-    for (let i = 0; i < 3; i++) {
-      const x = s * (1.43 + 0.74 * i)
-      box(ivory, x, 1.752, -0.522, 0.55, 0.354, 0.026)
-      panel(photos[(i + (s > 0 ? 1 : 0)) % 3], x, 1.756, -0.508, 0.526, 0.321)
-      if (s < 0 || i > 0) panel(s > 0 ? notes[i] : photos[i], x, 1.756, -0.536, 0.526, 0.321, Math.PI)
-      for (const j of [-1, 1]) box(dark, x + j * 0.169, 1.573, -0.512, 0.021, 0.026, 0.121)
+    // Three local sample prints for the second-hand case. From inside,
+    // only the clipped backing board of each frame should be visible.
+    if (s < 0) {
+      for (const [i, photo] of photos.entries()) {
+        const x = -1.43 - 0.74 * i
+        box(ivory, x, 1.752, -0.522, 0.55, 0.354, 0.026)
+        panel(photo, x, 1.756, -0.508, 0.526, 0.321)
+        box(oak, x, 1.751, -0.536, 0.52, 0.325, 0.009)
+        panel(catalogue, x, 1.704, -0.542, 0.172, 0.064, pi)
+        for (const j of [-1, 1]) {
+          box(dark, x + j * 0.169, 1.573, -0.512, 0.021, 0.026, 0.121)
+          box(steel, x + j * 0.222, 1.89, -0.544, 0.022, 0.064, 0.007)
+        }
+      }
+    } else {
+      // Bulk packs and canisters above the film counter. The stack
+      // stops at the mullion, with a narrow gap to read the stock card.
+      for (let i = 0; i < 4; i++) {
+        const x = 1.18 + 0.237 * i
+        for (let j = 0; j < (i === 1 ? 3 : 2); j++) {
+          const y = 1.616 + 0.112 * j
+          box(i % 2 ? red : ivory, x, y, -0.498, 0.218, 0.11, 0.247)
+          panel(film, x, y, -0.373, 0.201, 0.095)
+          panel(catalogue, x, y, -0.624, 0.188, 0.081, pi)
+        }
+      }
+      box(cyan, 2.535, 1.716, -0.54, 0.596, 0.302, 0.014)
+      panel(speed, 2.535, 1.716, -0.53, 0.569, 0.268)
+      for (const x of [2.277, 2.789]) box(steel, x, 1.574, -0.551, 0.022, 0.027, 0.145)
+      for (let i = 0; i < 5; i++) {
+        const x = 2.942 + (i % 3) * 0.12
+        const z = i > 2 ? -0.551 : -0.416
+        mesh(round, i % 2 ? black : steel, x, 1.654, z, 0.054, 0.187, 0.054)
+        mesh(round, rubber, x, 1.75, z, 0.057, 0.023, 0.057)
+      }
     }
     // Low bookcases with the backs of the shop windows as headers.
     solid(oak, s * 3.12, 0.372, -3.03, 0.545, 0.65, 3.59)
@@ -300,9 +371,36 @@ export async function photoShop({ scene, block }) {
       for (const off of [-0.065, 0.065]) box(tube, s * 1.69, 3.042, z + off, 1.28, 0.048, 0.04)
     }
     box(oak, s * 1.77, 1.61, -5.49, 2.62, 2.77, 0.044)
-    for (let k = 0; k < 3; k++) {
-      box(ivory, s * 1.996, 0.84 + k * 0.68, -5.427, 1.52, 0.612, 0.058)
-      panel(s > 0 ? notes[k] : photos[2 - k], s * 1.996, 0.84 + k * 0.68, -5.395, 1.46, 0.555)
+    if (s > 0) {
+      for (let k = 0; k < 3; k++) {
+        box(ivory, 1.996, 0.84 + k * 0.68, -5.427, 1.52, 0.612, 0.058)
+        panel(notes[k], 1.996, 0.84 + k * 0.68, -5.395, 1.46, 0.555)
+      }
+    }
+  }
+  // A wall sorter for numbered print envelopes. Two open pockets
+  // and the returned receipts make this wall distinct from the displays.
+  box(ivory, -1.996, 2.333, -5.427, 1.38, 0.466, 0.058)
+  panel(pickup, -1.996, 2.333, -5.395, 1.36, 0.432)
+  for (let row = 0; row < 3; row++) {
+    const y = 1.004 + row * 0.358
+    box(dark, -1.996, y, -5.335, 1.532, 0.031, 0.28)
+    box(cyan, -1.996, y + 0.058, -5.192, 1.532, 0.124, 0.032)
+    for (let j = 0; j <= 5; j++) {
+      const x = -2.746 + j * 0.3
+      box(dark, x, y + 0.142, -5.335, 0.018, 0.277, 0.241)
+      if (j === 5 || (j + 2 * row) % 7 === 1) continue
+      const h = 0.29 + 0.029 * Math.cos(4 * j + row)
+      for (let k = 0; k < 2; k++) {
+        const u = x + 0.15 + 0.017 * Math.sin(3 * j + 5 * k + row)
+        const v = y + 0.017 + h / 2 - k * 0.019
+        const z = -5.366 + k * 0.066
+        box(k ? ivory : wall, u, v, z, 0.226, h, 0.035)
+        if (k) {
+          box((j + row) % 3 ? cyan : red, u, v + 0.097, z + 0.019, 0.223, 0.019, 0.004)
+          label(prices.length + 5 * row + j, u, v + 0.043, z + 0.022, 0.172, 0.066)
+        }
+      }
     }
   }
   // The sunshade of the second-hand case also holds the repair slips.
@@ -314,7 +412,8 @@ export async function photoShop({ scene, block }) {
     box(oak, x, 1.166 + j * 0.476, -0.797, 0.892, 0.052, 0.072)
     for (let i = -1; i <= 1; i++) {
       const height = 1.303 + j * 0.476 + 0.019 * i
-      panel(repair, x + 0.256 * i, height, -0.829, 0.209, 0.279, pi).rotation.z = 0.058 * i - 0.023 * j
+      repair(j * 3 + i + 1, x + 0.256 * i, height, -0.829, 0.209, 0.279, pi).rotation.z =
+        0.058 * i - 0.023 * j
       box(steel, x + 0.256 * i, height + 0.101, -0.842, 0.039, 0.069, 0.012)
     }
   }
@@ -391,9 +490,8 @@ export async function photoShop({ scene, block }) {
     mount.rotation.y = 0.243 * Math.cos(1.83 * i)
     mount.scale.set(lensScale, lensScale, i % 3 === 0 ? 1.12 : lensScale)
     root.add(mount)
-    const tag = i % 4 === 2 ? stockTags[2] : label
     box(ivory, x + 0.151, y + 0.027, z + 0.159, 0.114, 0.056, 0.008).rotation.x = -0.3
-    panel(tag, x + 0.151, y + 0.029, z + 0.164, 0.109, 0.052).rotation.x = -0.3
+    label(priceIndex++, x + 0.151, y + 0.029, z + 0.164, 0.109, 0.052).rotation.x = -0.3
   }
   for (let j = 0; j < 2; j++)
     for (let i = 0; i < 5; i++) {
