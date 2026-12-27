@@ -27,7 +27,7 @@ try {
       nextFrame(clock)
       images[name] = canvas.toDataURL('image/jpeg', 0.96).split(',')[1]
     }
-    function glass() {
+    function centre() {
       const gl = renderer.getContext()
       const pixels = new Uint8Array(160 * 72 * 4)
       gl.readPixels(canvas.width / 2 - 80, canvas.height / 2 - 36, 160, 72, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
@@ -35,13 +35,17 @@ try {
     }
     Object.assign(p, { x: 18.19, z: 32.16, yaw: -0.24, pitch: -0.045 })
     frame('bus')
-    const on = glass()
+    const on = centre()
     traffic.bus.visible = false
     frame('empty')
-    const off = glass()
+    const off = centre()
     traffic.bus.visible = true
-    let changed = 0
-    for (let i = 0; i < on.length; i += 4) if (Math.abs(on[i + 1] - off[i + 1]) > 5) changed++
+    function difference(before, after, threshold = 5) {
+      let changed = 0
+      for (let i = 1; i < before.length; i += 4) if (Math.abs(before[i] - after[i]) > threshold) changed++
+      return changed
+    }
+    const changed = difference(on, off)
     // Walk in from the pavement. Nothing in the test writes to the mark pool.
     Object.assign(p, { x: 21, z: 32.24, yaw: 0, pitch: -0.1 })
     const key = (code, down) => window.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code }))
@@ -66,12 +70,25 @@ try {
       if (o.isMesh && o.layers.isEnabled(3) && o.material.uniforms.live.value > 0) reverse = true
     })
     if (!reverse) throw Error('Glass not reflecting from inside')
+    // Look back through the door. The two deliveries share a lane
+    // but move in the opposite direction to the bus.
+    const { body: van } = traffic.vehicles.find((v) => v.body.name === 'florist')
+    p.yaw = Math.PI
+    traffic.update = () => runTraffic(14.07)
+    frame('delivery')
+    const passing = centre()
+    van.visible = false
+    frame('clear')
+    const delivery = difference(passing, centre())
+    van.visible = true
+    if (studio.sound.engines.size !== 4) throw Error('Missing moving emitter')
     tracks.update(t + 25)
     if (mat.material.opacity >= first || !mat.visible) throw Error('Abrupt evaporation')
     tracks.update(t + 50)
     if (tracks.marks.some((o) => o.visible)) throw Error('Permanent footprints')
     // Exact mid-turn pose from the first 24 Hz survey. A 333 m pavement
     // edge used to pierce the opaque wooden cabinet at this angle.
+    traffic.update = () => runTraffic(4.04)
     const tick = p.tick
     Object.assign(p, { x: 21.0192, z: 28.34957, yaw: 1.9260496, pitch: -0.013569 })
     p.tick = (dt, t) => {
@@ -97,7 +114,18 @@ try {
       }
     }
     if (lit > 12) throw Error('Light through the cabinet at mid-turn: ' + lit)
-    return { images, changed, contacts: marks.length }
+    // Keep the traffic, sky and shadows fixed. Switch only the moving
+    // diffuse lamp footprints on the wet road, separate from reflection.
+    Object.assign(p, { x: 25.6, z: 33.84, yaw: Math.PI, pitch: -0.36 })
+    frame('road-lit')
+    const light = centre()
+    traffic.update = () => {
+      runTraffic(4.04)
+      for (const beam of traffic.lamps) beam.x = -990
+    }
+    frame('road-unlit')
+    const lamps = difference(light, centre(), 1)
+    return { images, changed, delivery, lamps, contacts: marks.length }
   })
   // Drive the actual luminance pyramid with a grey card. Always read the
   // same neutral frame with zero elapsed time so direct light, scatter and
@@ -151,6 +179,9 @@ try {
   for (const [name, jpg] of Object.entries(result.images))
     writeFileSync('shots/rain-' + name + '.jpg', Buffer.from(jpg, 'base64'))
   assert.deepEqual(errors, [])
+  console.log('Van and headlamp samples', result.delivery, result.lamps)
+  assert.ok(result.delivery > 100, 'Missing delivery at the counter')
+  assert.ok(result.lamps > 40, 'No diffuse headlamp response on the road')
   assert.ok(result.changed > 500, 'Missing bus in the glass: ' + result.changed)
   console.log('Bus changed', result.changed, 'of 11520 green samples. Wet contacts:', result.contacts)
 } finally {

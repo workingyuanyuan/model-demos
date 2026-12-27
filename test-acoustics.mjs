@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import { dripLine, eaves, dropAt } from './src/eaves.js'
-import { firstReturns, roomField, viaDoor } from './src/acoustics.js'
+import { firstReturns, passingSource, roomField, viaDoor, SOUND_SPEED } from './src/acoustics.js'
 import { lots, darkrooms } from './src/layout.js'
 
 for (const room of [...lots, ...darkrooms, ['ninth', 4, -3.65]]) {
@@ -25,6 +25,18 @@ for (const room of [...lots, ...darkrooms, ['ninth', 4, -3.65]]) {
   })
 }
 console.log('Door attenuation, direction and reflection timing passed.')
+
+for (const speed of [8.9, -10.41]) {
+  for (const side of [-1, 1]) {
+    const dx = side * 12
+    const { d, offset, pitch } = passingSource(dx, 1, 6, speed)
+    assert.ok(Math.abs((dx - offset) / speed - d / SOUND_SPEED) < 1e-9)
+    assert.ok(Math.abs(Math.hypot(offset, 1, 6) - d) < 1e-9)
+    assert.equal(pitch > 1, dx * speed < 0)
+    assert.ok(Math.abs(pitch - 1) < 0.035)
+  }
+}
+console.log('Propagation delay and Doppler direction passed for both traffic lanes.')
 
 // A droplet should strike when it reaches the pavement. Count over five
 // drainage cycles, including exact alignments with frame boundaries.

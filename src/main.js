@@ -87,7 +87,7 @@ async function run() {
   })
   progress(80, '準備雨後倒影')
   const runoff = dripLine(scene, sound)
-  const ground = await road(scene, reflected, city.ferry, probes, runoff.centres)
+  const ground = await road(scene, reflected, city.ferry, probes, runoff.centres, traffic.lamps)
   const target = new T.WebGLRenderTarget(1, 1, {
     type: T.HalfFloatType,
     samples: low ? 0 : 4,
@@ -153,7 +153,7 @@ async function run() {
       key.target.position.x += dx
       renderer.shadowMap.needsUpdate = true
     }
-    sound.followBus(traffic.bus.position)
+    sound.followTraffic(traffic.vehicles)
     if (!story.cut) runoff.update(time, dt, camera)
     // Meter the doorway in view. The sensor recovers highlights more
     // quickly than it gains sensitivity in the darker shelving aisles.

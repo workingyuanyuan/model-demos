@@ -3,6 +3,17 @@ import { flooring } from './layout.js'
 export const SOUND_SPEED = 343
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x))
 
+// With the listener at the origin, the source was at dx - v*d/c
+// when the sound travelled distance d. Solve for that positive distance
+// before evaluating radial velocity. The two lanes have opposite signs.
+export function passingSource(dx, dy, dz, velocity) {
+  const v = velocity / SOUND_SPEED
+  const q = 1 - v * v
+  const d = (Math.sqrt(dx * dx + q * (dy * dy + dz * dz)) - v * dx) / q
+  const offset = dx - v * d
+  return { d, offset, pitch: 1 / (1 + (v * offset) / Math.max(d, 0.01)) }
+}
+
 // Coordinates are relative to the door centre. "in" points into the shop,
 // "across" runs parallel to the window. Old lots carry sign text in slot 3.
 export function roomField(room, x, y, z, inside) {

@@ -1,5 +1,5 @@
 import { lots, machines } from './layout'
-import { firstReturns, roomField, SOUND_SPEED, viaDoor } from './acoustics'
+import { firstReturns, passingSource, roomField, SOUND_SPEED, viaDoor } from './acoustics'
 import { asset } from './assets'
 const CLIPS = [
   'city',
@@ -22,6 +22,13 @@ const CLIPS = [
   'gears',
   'furin',
 ]
+// Motor fundamental (Hz), source height (m), mix gain and wash centre.
+const vehicles = {
+  bus: [67, 0.72, 0.097, 700],
+  taxi: [93, 0.41, 0.042, 990],
+  truck: [82, 0.53, 0.059, 820],
+  florist: [103, 0.44, 0.055, 1060],
+}
 const DOOR_X = 4.1
 const DOOR_Z = 4
 const RAIL_PERIOD = 72
@@ -163,6 +170,8 @@ export class Soundscape {
 
   setup(context) {
     this.ctx = context
+    this.engines = new Map()
+    this.spray = null
     this.master = context.createGain()
     this.master.gain.value = this.muted ? 0 : 1.65
     const limiter = context.createDynamicsCompressor()
@@ -249,42 +258,47 @@ export class Soundscape {
     return pan
   }
 
-  // Engine harmonics and tyre wash follow the bus around the boulevard.
-  followBus(position) {
+  // One noise buffer with independent playheads. Vehicle positions and
+  // signed velocities come directly from the wheel animation.
+  followTraffic(traffic) {
     if (this.ctx?.state !== 'running' || !this.previousPosition) return
     const ctx = this.ctx,
       now = ctx.currentTime
-    if (!this.bus) {
-      const emitter = this.emitter(position.x, 0.72, position.z)
-      const { gain } = emitter
-      const engine = ctx.createOscillator()
-      engine.type = 'triangle'
-      engine.connect(gain)
-      engine.start()
-      const hiss = ctx.createBufferSource()
-      hiss.buffer = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate)
-      const data = hiss.buffer.getChannelData(0)
-      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
-      hiss.loop = true
-      const filter = ctx.createBiquadFilter()
-      filter.type = 'bandpass'
-      filter.frequency.value = 690
-      filter.Q.value = 0.51
-      hiss.connect(filter).connect(gain)
-      hiss.start()
-      this.bus = { ...emitter, engine, filter }
-    }
     const { x, y, z } = this.previousPosition
-    const dx = position.x - x
-    const d = Math.hypot(dx, position.z - z, y - 0.72)
-    // Retarded position and radial Doppler shift at the boulevard speed.
-    // Tyre spray is audible well before the engine reaches the shopfront.
-    const speed = 8.9
-    const sourceX = position.x - (speed * d) / SOUND_SPEED
-    const volume = (0.097 * Math.max(0, 1 - d / 76) ** 2) / (1 + d / 13)
-    smooth(this.bus.engine.frequency, 67 / (1 + (speed * dx) / (SOUND_SPEED * Math.max(1, d))), now)
-    smooth(this.bus.filter.frequency, 700 + 900 / (1 + d / 9), now)
-    this.route(this.bus, sourceX, 0.72, position.z, volume, now)
+    if (!this.spray) {
+      this.spray = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate)
+      const data = this.spray.getChannelData(0)
+      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
+    }
+    for (const { body, speed } of traffic) {
+      const { name, position } = body
+      const [frequency, height, level, centre] = vehicles[name]
+      let voice = this.engines.get(name)
+      if (!voice) {
+        const emitter = this.emitter(position.x, height, position.z)
+        const engine = ctx.createOscillator()
+        engine.type = 'triangle'
+        engine.frequency.value = frequency
+        engine.connect(emitter.gain)
+        engine.start()
+        const hiss = ctx.createBufferSource()
+        hiss.buffer = this.spray
+        hiss.loop = true
+        const filter = ctx.createBiquadFilter()
+        filter.type = 'bandpass'
+        filter.frequency.value = centre
+        filter.Q.value = 0.51
+        hiss.connect(filter).connect(emitter.gain)
+        hiss.start(0, this.engines.size * 0.637)
+        voice = { ...emitter, engine, filter }
+        this.engines.set(name, voice)
+      }
+      const { d, offset, pitch } = passingSource(position.x - x, height - y, position.z - z, speed)
+      const volume = (level * Math.max(0, 1 - d / 76) ** 2) / (1 + d / 13)
+      smooth(voice.engine.frequency, frequency * pitch, now)
+      smooth(voice.filter.frequency, (centre + 900 / (1 + d / 9)) * pitch, now)
+      this.route(voice, x + offset, height, position.z, volume, now)
+    }
   }
 
   beginLoops(name, buffer) {

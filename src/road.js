@@ -86,7 +86,7 @@ export function puddle(x, z) {
     wet.image.data[i + j * 1024] > (court ? 158 : 125)
   )
 }
-export async function road(scene, target, ferry, probes, drains) {
+export async function road(scene, target, ferry, probes, drains, lamps) {
   const asphalt = await new T.TextureLoader().loadAsync(asset('asphalt.webp'))
   asphalt.wrapS = asphalt.wrapT = T.RepeatWrapping
   asphalt.anisotropy = 8
@@ -99,6 +99,7 @@ export async function road(scene, target, ferry, probes, drains) {
   material.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, {
       drains: { value: drains },
+      lamps: { value: lamps },
       mirror: { value: target.texture },
       blockLight: { value: probes.city },
       streetLight: { value: probes.street },
@@ -113,6 +114,7 @@ export async function road(scene, target, ferry, probes, drains) {
     })
     s.fragmentShader =
       `uniform sampler2D wet,asphalt,mirror,repair;
+  uniform vec4 lamps[${lamps.length}];
   uniform vec3 drains[${eaves.length}];
   uniform highp sampler3D blockLight,streetLight;
   uniform mat4 project; uniform float time,runoff; uniform vec3 foot,vessel;
@@ -293,6 +295,26 @@ export async function road(scene, target, ferry, probes, drains) {
     if(pavement)weight=mix(.016,.072,pool)+fresnel*(.105+.575*pool);
     if(court)weight=mix(.014,.073,pool)+fresnel*(.073+.64*pool);
     outgoingLight=outgoingLight*diffuseRoad*(1.-weight)+refl*weight;
+    // The mirror already provides the specular image of each headlamp.
+    // Add only diffuse illumination where its beam meets the roadway.
+    if(q.y>34.36&&q.y<42.64){
+      float light=0.;
+      for(int i=0;i<${lamps.length};i++){
+        vec4 beam=lamps[i];
+        float dx=(q.x-beam.x)*beam.z;
+        if(dx<=0.||dx>=21.)continue;
+        float dz=q.y-beam.y;
+        float spread=.22+.185*dx;
+        vec2 offset=(dz+vec2(-beam.w,beam.w))/spread;
+        float lobes=dot(exp(-offset*offset),vec2(1.));
+        float lampY=beam.w>.85?.87:.662;
+        float d2=dx*dx+dz*dz+lampY*lampY;
+        float incidence=lampY*inversesqrt(d2);
+        float cone=smoothstep(.57,3.75,dx)*(1.-smoothstep(12.,21.,dx));
+        light+=lobes*incidence*cone*42./d2;
+      }
+      outgoingLight+=light*vec3(1.,.861,.653)*diffuseRoad*(1.-weight);
+    }
     outgoingLight+=glint*vec3(.78,.87,1.);
     if(q.y< -46.)outgoingLight=vec3(.014,.035,.052)+refl*(.26+.56*fresnel)+wake*(.04+.4*a)*vec3(.83,.88,.94);
     #include <opaque_fragment>

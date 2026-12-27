@@ -10,7 +10,7 @@ try {
   await p.mouse.click(320, 200)
   await p.waitForFunction(() => studio.sound.buffers.size === 19)
   await p.evaluate(() => nextFrame(performance.now()))
-  await p.waitForFunction(() => studio.sound.buffers.size === 19 && studio.sound.bus != null, null, {
+  await p.waitForFunction(() => studio.sound.buffers.size === 19 && studio.sound.engines?.size === 4, null, {
     timeout: 180000,
   })
   // Run fixed simulation steps through actual key handlers to cover the entire
