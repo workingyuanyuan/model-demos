@@ -86,6 +86,16 @@ try {
     walk(0, 12.48)
     walk(0, 33.4)
     visit(21, 'tile')
+    for (const [x, y] of [
+      [20.88, 1.003],
+      [21.11, 1.124],
+      [21, 1.86],
+    ]) {
+      look(x, y, 27.02)
+      if (d.aimed) throw Error('An indicator or sign was treated as a knob')
+      shoot()
+      check([-2, 1, 2])
+    }
     look(21, 1.3, 30)
     shoot()
     check([-2, 1, 2])

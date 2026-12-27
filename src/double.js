@@ -96,9 +96,12 @@ export function doubleExposure(tools, sound) {
       if (i >= 0 && depth > 0 && depth < 2.4 && direction.z < -0.4) {
         ray.copy(camera.position).addScaledVector(direction, -depth / direction.z)
         const u = ray.x - stations[i]
-        if (Math.abs(u) < 0.76 && ray.y > 0.97 && ray.y < 1.98) {
+        // The status strip and three lamps below it indicate remote
+        // settings. They are not buttons. Keep the image itself as a
+        // generous forward control when playing on a small touch screen.
+        if (Math.abs(u) < 0.74 && ray.y > 1.2 && ray.y < 1.676) {
           target = i
-          side = u < -0.25 ? -1 : 1
+          side = u < -0.397 ? -1 : 1
         }
       }
       if (state.eject > 1.35) {

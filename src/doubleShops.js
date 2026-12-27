@@ -185,8 +185,14 @@ export function workshops(tools, print) {
       box(x + (j * counterWidth) / 3, 0.66, desk + 0.26, counterWidth / 3 - 0.042, 0.247, 0.03, trim)
       box(x + (j * counterWidth) / 3, 0.68, desk + 0.303, 0.19, 0.03, 0.079, brass)
     }
-    part(0, 2.516, -d + 0.179, 2.106, 0.856, 0.075, trim)
-    panel(x, 2.516, z - d + 0.22, 2.055, 0.807, route(i))
+    // Suspend the diagram above the counter. On the back wall the
+    // machine's nameplate hides the next stops at reading distance.
+    for (const s of [-1, 1]) {
+      post(x + s * 0.503, 2.773, desk + 0.125, 0.009, 0.412, steel)
+      post(x + s * 0.503, 2.965, desk + 0.125, 0.036, 0.033, trim)
+    }
+    box(x, 2.291, desk + 0.125, 1.387, 0.565, 0.05, trim)
+    panel(x, 2.291, desk + 0.153, 1.349, 0.527, route(i))
     // The route is legible even on approaching the shop from the back lane.
     panel(x, 1.82, z - d - 0.011, 2.17, 0.845, route(i), pi)
     for (const offset of [0, 0.068]) part(0, 0.048, -offset, 1.708, 0.011, 0.027, steel)
