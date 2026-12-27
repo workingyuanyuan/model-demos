@@ -30,6 +30,8 @@ export function walk(camera, blocks, sound, ground, puddle, tracks) {
     roll = 0,
     moving = 0,
     stride = 0,
+    phaseDelay = 0,
+    lastPlant = null,
     active = false
   if (matchMedia('(pointer: coarse)').matches)
     tip.textContent = '輕觸開始　·　左側移動，拉遠奔跑　·　右側環視　·　翻看圖卡　·　菱形鍵互動'
@@ -212,24 +214,40 @@ export function walk(camera, blocks, sound, ground, puddle, tracks) {
     const old = stride
     if (!inAir) {
       const stepLength = MathUtils.lerp(0.765, 1.72, MathUtils.smoothstep(speed, walkSpeed, runSpeed))
-      stride += (length / stepLength) * Math.PI
+      stride += length / stepLength
     }
     const room = roomAt(p.x, p.z)
     const inside = room ? MathUtils.smoothstep(inward(room, p.x, p.z), -0.35, 1.35) : 0
     const front =
       room && (typeof room[3] === 'number' ? -Math.cos(p.yaw) : Math.sign(room[1]) * Math.sin(p.yaw))
     p.portalView = room ? MathUtils.smoothstep(front * Math.cos(p.pitch), 0.04, 0.95) : 0
-    if (landed || Math.floor(stride / Math.PI) > Math.floor(old / Math.PI)) {
+    // A foot already more than halfway through its swing lands early
+    // when braking. At rest the trailing foot catches up exactly once.
+    // The camera keeps its phase while both short steps take the weight.
+    if (inAir || p.locked) lastPlant = null
+    const stopping = !inAir && !p.locked && dir.lengthSq() < 0.002
+    const stepping = Math.floor(stride) > Math.floor(old)
+    const braking = stopping && !stepping && speed < 0.45 && stride % 1 > 0.5
+    const settle =
+      stopping && !stepping && !braking && lastPlant !== null && t - lastPlant >= 0.32 && speed < 0.065
+    if (landed || stepping || braking || settle) {
       const type = room && inside > 0.3 ? flooring(room[0]) : puddle(p.x, p.z) ? 'splash' : 'wet'
       if (type === 'splash') ground.splash(p.x, p.z)
       const mat = tracks.contact(t, room, p.x, p.z, p.yaw, type === 'splash')
-      sound.step(type, mat)
-      if (landed) stride = Math.ceil(stride / Math.PI) * Math.PI
+      sound.step(type, mat, settle ? 0.56 : braking ? 0.82 : 1)
+      lastPlant = stepping || braking ? t : null
+      if (!stepping) {
+        const next = Math.floor(stride) + 1
+        phaseDelay += next - stride
+        stride = next
+      }
     }
     moving = MathUtils.damp(moving, inAir ? 0 : Math.min(1, speed / 1.4), 9, dt)
     const amount = $('#motion').value * 0.015,
-      sw = Math.sin(stride) * moving * amount
-    const bob = (Math.sin(2 * stride - 0.65) * 0.034 + Math.cos(stride) * 0.006) * moving * amount
+      phase = (stride - phaseDelay) * Math.PI,
+      sw = Math.sin(phase) * moving * amount
+    phaseDelay = MathUtils.damp(phaseDelay, 0, 10, dt)
+    const bob = (Math.sin(2 * phase - 0.65) * 0.034 + Math.cos(phase) * 0.006) * moving * amount
     const turn = MathUtils.clamp((p.yaw - lastYaw) / Math.max(0.015, dt), -2, 2)
     roll = MathUtils.damp(roll, turn * 0.012, 7, dt)
     lastYaw = p.yaw

@@ -493,18 +493,18 @@ export class Soundscape {
     source.start(at, [0.509, 3.189, 6.26, 10.58, 11.83][variant], 0.145)
   }
 
-  step(type, onMat = false) {
+  step(type, onMat = false, force = 1) {
     if (this.ctx?.state !== 'running') return
     const volume = { wet: 0.26, wood: 0.14, tile: 0.162, splash: 0.19 }[type]
     if (!volume) return
     this.foot *= -1
     const variant = type === 'wood' ? '' : ['', '2', '3'][Math.floor(Math.random() * 3)]
     if (type === 'splash' && !onMat)
-      this.oneShot('wet' + variant, { volume: 0.12, rate: 0.9 + Math.random() * 0.16 })
+      this.oneShot('wet' + variant, { volume: 0.12 * force, rate: 0.9 + Math.random() * 0.16 })
     // Shorter, brighter sole impact on a hard tiled floor.
     const clip = type === 'tile' || (onMat && type === 'splash') ? 'wet' : type
     this.oneShot(clip + variant, {
-      volume: volume * (onMat ? 0.64 : 1) * (0.85 + Math.random() * 0.26),
+      volume: volume * force * (onMat ? 0.64 : 1) * (0.85 + Math.random() * 0.26),
       rate: (onMat ? 0.83 : type === 'tile' ? 1.15 : 0.91) + Math.random() * 0.17,
       footPan: this.foot * 0.17,
       room: onMat || type === 'wood' || type === 'tile',

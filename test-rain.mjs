@@ -50,6 +50,31 @@ try {
     Object.assign(p, { x: 21, z: 32.24, yaw: 0, pitch: -0.1 })
     const key = (code, down) => window.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code }))
     let t = 0
+    const steps = []
+    const playStep = studio.sound.step.bind(studio.sound)
+    studio.sound.step = (...args) => {
+      steps.push(args)
+      playStep(...args)
+    }
+    key('KeyW', true)
+    for (let i = 0; i < 150 && p.z > 30.04; i++) p.tick(0.025, (t += 0.025))
+    key('KeyW', false)
+    for (let i = 0; i < 30; i++) p.tick(0.025, (t += 0.025))
+    const onMat = tracks.marks.filter((o) => o.visible && o.userData.mat)
+    if (onMat.length !== 2 || onMat[0].scale.x === onMat[1].scale.x)
+      throw Error('Missing second foot on the mat')
+    if (steps.filter(([, mat]) => mat).length !== 2 || !(steps.at(-1)[2] < steps.at(-2)[2]))
+      throw Error('Missing soft second step')
+    const stopped = steps.length
+    p.pitch = -1.37
+    frame('stopped')
+    for (let i = 0; i < 160; i++) {
+      p.yaw = (2 * Math.PI * i) / 160
+      p.tick(0.025, (t += 0.025))
+    }
+    if (steps.length !== stopped || tracks.marks.filter((o) => o.visible).length !== 2)
+      throw Error('Turning in place produced another contact')
+    Object.assign(p, { yaw: 0, pitch: -0.1 })
     key('KeyW', true)
     for (let i = 0; i < 220 && p.z > 28.33; i++) p.tick(0.025, (t += 0.025))
     key('KeyW', false)
