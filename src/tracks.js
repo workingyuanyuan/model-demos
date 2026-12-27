@@ -78,6 +78,7 @@ function transfer(imprint) {
     uniforms: {
       imprint: { value: imprint },
       moisture: { value: 0 },
+      age: { value: 0 },
       carpet: { value: new T.Vector4() },
       tileY: { value: 0 },
     },
@@ -100,14 +101,18 @@ function transfer(imprint) {
     fragmentShader: `
       uniform sampler2D imprint;
       uniform vec4 carpet;
-      uniform float moisture;
+      uniform float moisture, age;
       varying vec2 st;
       varying vec3 world;
       varying float upper;
       void main(){
         vec2 inside=carpet.zw-abs(world.xz-carpet.xy);
         if (abs(step(0.,min(inside.x,inside.y))-upper)>.5) discard;
-        float a=texture2D(imprint,st).a;
+        // Heel loads first. Water darkens the fibres over several more
+        // frames than it takes to spread across smooth tile. UV y=1 is
+        // the toe, including on the left shoe where only x is mirrored.
+        float load=.144*st.y;
+        float a=texture2D(imprint,st).a*smoothstep(load,load+.07+.075*upper,age);
         // Small isolated beads are brightest looking back along the floor.
         // Dark wet pile has a much weaker grazing reflection than tile.
         float grazing=1.-abs(normalize(cameraPosition-world).y);
@@ -163,7 +168,7 @@ export function rainTracks(scene) {
   const water = [0.86, 0.86]
   return {
     marks,
-    contact(t, room, x, z, yaw, wet) {
+    contact(t, room, x, z, yaw, wet, force) {
       left = 1 - left
       const s = left ? 1 : -1
       if (!room || inward(room, x, z) < 0.08) {
@@ -187,17 +192,22 @@ export function rainTracks(scene) {
         if (room[0] === 'ninth') carpet.value.set(0, 0, -1, -1)
         else if (south) carpet.value.set(cx, cz - 0.58, 0.75, 0.45)
         else carpet.value.set(cx + Math.sign(cx) * 0.58, cz, 0.45, 0.75)
-        o.userData = { time: t, amount: water[left], mat }
-        moisture.value = o.material.opacity = water[left]
+        const pressure = Math.sqrt(force)
+        const amount = water[left] * pressure
+        o.userData = { time: t, amount, mat }
+        o.material.uniforms.age.value = 0
+        moisture.value = o.material.opacity = amount
         o.visible = true
-        water[left] *= mat ? 0.42 : 0.69
+        water[left] -= amount * (mat ? 0.58 : 0.31)
       }
       return mat
     },
     update(t) {
       for (const o of marks)
         if (o.visible) {
-          o.material.opacity = o.userData.amount * (1 - T.MathUtils.smoothstep(t - o.userData.time, 3, 49))
+          const age = t - o.userData.time
+          o.material.uniforms.age.value = age
+          o.material.opacity = o.userData.amount * (1 - T.MathUtils.smoothstep(age, 3, 49))
           o.material.uniforms.moisture.value = o.material.opacity
           o.visible = o.material.opacity > 0
         }

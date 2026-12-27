@@ -236,8 +236,21 @@ export function walk(camera, blocks, sound, ground, puddle, tracks) {
     if (landed || stepping || braking || settle) {
       const type = room && inside > 0.3 ? flooring(room[0]) : puddle(p.x, p.z) ? 'splash' : 'wet'
       if (type === 'splash') ground.splash(p.x, p.z)
-      const mat = tracks.contact(t, room, p.x, p.z, p.yaw, type === 'splash')
-      sound.step(type, mat, settle ? 0.56 : braking ? 0.82 : 1)
+      const force = settle ? 0.56 : braking ? 0.82 : 1
+      // Stopping places the leading shoe slightly ahead of the body.
+      // Use the direction of travel even when backing into a shop.
+      const reach = braking ? 0.085 : stopping && stepping ? 0.125 : 0
+      const lead = reach / Math.max(0.05, velocity.length())
+      const mat = tracks.contact(
+        t,
+        room,
+        p.x + lead * velocity.x,
+        p.z + lead * velocity.y,
+        p.yaw,
+        type === 'splash',
+        force,
+      )
+      sound.step(type, mat, force)
       lastPlant = stepping || braking ? t : null
       if (!stepping) {
         const next = Math.floor(stride) + 1

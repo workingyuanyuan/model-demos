@@ -50,6 +50,10 @@ try {
     Object.assign(p, { x: 21, z: 32.24, yaw: 0, pitch: -0.1 })
     const key = (code, down) => window.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code }))
     let t = 0
+    // Do not wind back the wet transfer when drawing a frozen frame
+    // after walking with independent input ticks.
+    const walk = p.tick
+    p.tick = (dt, elapsed) => walk(dt, Math.max(elapsed, t))
     const steps = []
     const playStep = studio.sound.step.bind(studio.sound)
     studio.sound.step = (...args) => {
@@ -65,6 +69,11 @@ try {
       throw Error('Missing second foot on the mat')
     if (steps.filter(([, mat]) => mat).length !== 2 || !(steps.at(-1)[2] < steps.at(-2)[2]))
       throw Error('Missing soft second step')
+    const [front, back] = onMat
+    if (back.userData.time - front.userData.time < 0.31 || front.position.z + 0.03 >= back.position.z)
+      throw Error('Trailing shoe missed its own contact time or place')
+    if (front.userData.amount <= back.userData.amount || back.material.uniforms.age.value < 0.23)
+      throw Error('Expected a lighter, developed trailing imprint')
     const stopped = steps.length
     p.pitch = -1.37
     frame('stopped')
@@ -179,6 +188,44 @@ try {
     const lamps = difference(light, centre(), 1)
     return { images, changed, delivery, lamps, shade, contacts: marks.length }
   })
+  // Read the two halves of a real sole at three instants in isolation.
+  // WebGL readback starts at the bottom of the image, where the heel is.
+  const pressure = await page.evaluate(() => {
+    const { THREE: T, tracks, renderer } = studio
+    const foot = tracks.marks.find((o) => o.userData.mat).clone()
+    foot.visible = true
+    foot.rotation.y = 0
+    foot.material = foot.material.clone()
+    foot.material.uniforms.moisture.value = 1
+    const { x, z } = foot.position
+    const camera = new T.OrthographicCamera(-0.072, 0.072, 0.16, -0.16, 0.1, 2)
+    camera.position.set(x, 1, z)
+    camera.up.set(0, 0, -1)
+    camera.lookAt(x, 0, z)
+    const probe = new T.Scene()
+    probe.background = new T.Color(0xffffff)
+    probe.add(foot)
+    const target = new T.WebGLRenderTarget(72, 160)
+    const pixels = new Uint8Array(72 * 160 * 4)
+    const previous = renderer.getRenderTarget()
+    renderer.setRenderTarget(target)
+    const result = [0, 0.095, 0.32].map((age) => {
+      foot.material.uniforms.age.value = age
+      renderer.render(probe, camera)
+      renderer.readRenderTargetPixels(target, 0, 0, 72, 160, pixels)
+      const halves = [0, 0]
+      for (let i = 0; i < pixels.length; i += 4) if (pixels[i] < 235) halves[Number(i >= pixels.length / 2)]++
+      return halves
+    })
+    renderer.setRenderTarget(previous)
+    target.dispose()
+    foot.material.dispose()
+    return result
+  })
+  console.log('Heel and toe at 0, 95 and 320 ms', pressure)
+  assert.deepEqual(pressure[0], [0, 0])
+  assert.ok(pressure[1][0] > 100 && pressure[1][1] < pressure[1][0] / 10)
+  assert.ok(pressure[2][0] >= pressure[1][0] && pressure[2][1] > 500)
   // Drive the actual luminance pyramid with a grey card. Always read the
   // same neutral frame with zero elapsed time so direct light, scatter and
   // the card itself stay identical. Only the previous light can change it.
