@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { canvasTexture } from './canvas'
 import { lots, darkrooms, inward } from './layout'
 
@@ -53,7 +54,68 @@ function sole() {
     }
     g.lineWidth = 3
     for (const x of [37, 101]) g.strokeRect(x, 24, 9, 144)
+    // Pressure rolls forward from heel to ball and releases at the toe.
+    const release = g.createLinearGradient(0, 0, 0, 320)
+    for (const [a, v] of [
+      [0, 0.59],
+      [0.21, 0.01],
+      [0.49, 0.19],
+      [0.63, 0.12],
+      [0.84, 0.016],
+      [1, 0.41],
+    ])
+      release.addColorStop(a, 'rgba(0,0,0,' + v + ')')
+    g.fillStyle = release
+    g.fillRect(0, 0, 144, 320)
+    g.fillStyle = '#fff'
     for (let j = 0; j < 920; j++) g.fillRect((j * 73) % 144, (j * j * 137) % 319, 1 + (j % 4), 1 + (j % 3))
+  })
+}
+
+// Project one sole onto both receiving surfaces. A toe can be on the
+// taller carpet while the heel is still on the tile. Mask each layer in
+// world space so there is no floating patch at the lip of the mat.
+function transfer(imprint) {
+  return new T.ShaderMaterial({
+    uniforms: {
+      imprint: { value: imprint },
+      moisture: { value: 0 },
+      carpet: { value: new T.Vector4() },
+      tileY: { value: 0 },
+    },
+    transparent: true,
+    depthWrite: false,
+    side: T.DoubleSide,
+    forceSinglePass: true,
+    vertexShader: `
+      uniform float tileY;
+      varying vec2 st;
+      varying vec3 world;
+      varying float upper;
+      void main(){
+        upper=step(.01,position.y);
+        st=uv;
+        world=(modelMatrix*vec4(position,1.)).xyz;
+        world.y=mix(tileY,0.062,upper)+.001;
+        gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
+      }`,
+    fragmentShader: `
+      uniform sampler2D imprint;
+      uniform vec4 carpet;
+      uniform float moisture;
+      varying vec2 st;
+      varying vec3 world;
+      varying float upper;
+      void main(){
+        vec2 inside=carpet.zw-abs(world.xz-carpet.xy);
+        if (abs(step(0.,min(inside.x,inside.y))-upper)>.5) discard;
+        float a=texture2D(imprint,st).a;
+        // Small isolated beads are brightest looking back along the floor.
+        // Dark wet pile has a much weaker grazing reflection than tile.
+        float grazing=1.-abs(normalize(cameraPosition-world).y);
+        vec3 wet=vec3(.003,.003,.002)+vec3(.42,.45,.51)*pow(grazing,3.)*(1.-.96*upper);
+        gl_FragColor=vec4(wet,a*moisture*mix(.69,.93,upper));
+      }`,
   })
 }
 
@@ -88,19 +150,11 @@ export function rainTracks(scene) {
 
   // Bounded ring. Only a real contact can leave a mark. Mats absorb much
   // more on the first transfer than tile, and are dark even at grazing angles.
-  const imprint = sole(),
-    plane = new T.PlaneGeometry(0.144, 0.32)
-  plane.rotateX(-Math.PI / 2)
+  const imprint = sole()
+  const solePlane = new T.PlaneGeometry(0.144, 0.32).rotateX(-Math.PI / 2)
+  const layers = mergeGeometries([solePlane, solePlane.clone().translate(0, 0.02, 0)])
   const marks = Array.from({ length: 24 }, () => {
-    const m = new T.MeshBasicMaterial({
-      color: 0x100e09,
-      map: imprint,
-      transparent: true,
-      depthWrite: false,
-      side: T.DoubleSide,
-      forceSinglePass: true,
-    })
-    const o = new T.Mesh(plane, m)
+    const o = new T.Mesh(layers, transfer(imprint))
     o.visible = false
     o.renderOrder = 1
     scene.add(o)
@@ -129,8 +183,14 @@ export function rainTracks(scene) {
         o.position.set(x, (mat ? matHeight : floorHeight(room[0])) + 0.001, z)
         o.rotation.y = yaw - s * 0.083
         o.scale.x = s
-        o.userData = { time: t, amount: water[left] * (mat ? 0.97 : 0.65), mat }
-        o.material.opacity = o.userData.amount
+        const { carpet, tileY, moisture } = o.material.uniforms
+        tileY.value = floorHeight(room[0])
+        const [, cx, cz] = room
+        if (room[0] === 'ninth') carpet.value.set(0, 0, -1, -1)
+        else if (south) carpet.value.set(cx, cz - 0.58, 0.75, 0.45)
+        else carpet.value.set(cx + Math.sign(cx) * 0.58, cz, 0.45, 0.75)
+        o.userData = { time: t, amount: water[left], mat }
+        moisture.value = o.material.opacity = water[left]
         o.visible = true
         water[left] *= mat ? 0.42 : 0.69
       }
@@ -140,6 +200,7 @@ export function rainTracks(scene) {
       for (const o of marks)
         if (o.visible) {
           o.material.opacity = o.userData.amount * (1 - T.MathUtils.smoothstep(t - o.userData.time, 3, 49))
+          o.material.uniforms.moisture.value = o.material.opacity
           o.visible = o.material.opacity > 0
         }
     },
