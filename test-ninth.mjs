@@ -121,6 +121,37 @@ try {
       const route = (path) => {
         for (const point of path) go(...point)
       }
+      let contact
+      // Keep the ordinary run free of side trips. On the other route
+      // carry the first exposed shrine print through all three workshops,
+      // then carry the new print through the old reversal and epilogue.
+      function detour() {
+        const d = studio.double
+        const original = story.prints[0].toDataURL()
+        go(0, 33.4)
+        for (const [x, turns] of [
+          [-87, 2],
+          [21, -1],
+          [76, -2],
+        ]) {
+          go(x, 33.4)
+          go(x, 28.28)
+          const yaw = Math.atan2(p.x - x - Math.sign(turns) * 0.58, p.z - 27)
+          for (let j = 0; j < Math.abs(turns); j++) inspect(yaw, -0.15, 'hunt', 1)
+          go(x, 33.4)
+        }
+        if (!d.ready || d.copies) throw Error('Registration changed before pickup')
+        go(0, 33.4)
+        go(0, 11.74)
+        go(1.93, 11.74)
+        inspect(Math.atan2(p.x - 3.08, p.z - 9.96), -0.16, 'hunt', 1)
+        nextFrame(performance.now())
+        if (!d.exposed || d.copies !== 1 || story.prints[0].toDataURL() !== original)
+          throw Error('Chapter crossed the main film roll')
+        contact = d.latest.toDataURL()
+        go(0, 11.74)
+        go(0, -6.86)
+      }
       function west() {
         const path = [
           [0, -7],
@@ -145,6 +176,7 @@ try {
       inspect(0, 0.12, 'hunt', secret ? 1 : 2)
       if (secret) {
         route(shrine.slice().reverse())
+        detour()
         west()
         route(shrine)
       }
@@ -213,6 +245,15 @@ try {
         if (p.x !== start.x || p.z !== start.z || p.locked) throw Error('No return')
       }
       if (!hud.hidden) throw Error('Photo overlays ending')
+      if (secret) {
+        const d = studio.double
+        if (!d.latest.hidden || d.copies !== 1) throw Error('Contact print overlays the ending')
+        key('keydown', 'KeyH')
+        key('keyup', 'KeyH')
+        showHint(p, story, d)
+        if (d.latest.hidden || d.latest.toDataURL() !== contact || !hud.hidden)
+          throw Error('Review after the ending should show the same new print alone')
+      } else if (studio.double.copies) throw Error('Unexpected new exposure on the ordinary route')
       return { events, phases }
     }, secret)
     assert.deepEqual(errors, [])
