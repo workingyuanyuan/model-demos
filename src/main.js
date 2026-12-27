@@ -1,4 +1,5 @@
 import { neighborhood } from './neighborhood'
+import { dripLine } from './eaves'
 import { umbrellas } from './umbrellas'
 import { occluders, sight } from './sight'
 import { doubleExposure } from './double'
@@ -85,7 +86,8 @@ async function run() {
     minFilter: T.LinearMipmapLinearFilter,
   })
   progress(80, '準備雨後倒影')
-  const ground = await road(scene, reflected, city.ferry, probes)
+  const runoff = dripLine(scene, sound)
+  const ground = await road(scene, reflected, city.ferry, probes, runoff.centres)
   const target = new T.WebGLRenderTarget(1, 1, {
     type: T.HalfFloatType,
     samples: low ? 0 : 4,
@@ -150,6 +152,7 @@ async function run() {
       renderer.shadowMap.needsUpdate = true
     }
     sound.followBus(traffic.bus.position)
+    if (!story.cut) runoff.update(time, dt, camera)
     // Meter the doorway in view. The sensor recovers highlights more
     // quickly than it gains sensitivity in the darker shelving aisles.
     const facing = player.portalView

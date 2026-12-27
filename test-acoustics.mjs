@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import * as T from 'three'
+import { dripLine, eaves, dropAt } from './src/eaves.js'
 import { firstReturns, roomField, viaDoor } from './src/acoustics.js'
 import { lots, darkrooms } from './src/layout.js'
 
@@ -23,3 +25,34 @@ for (const room of [...lots, ...darkrooms, ['ninth', 4, -3.65]]) {
   })
 }
 console.log('Door attenuation, direction and reflection timing passed.')
+
+// A droplet should strike when it reaches the pavement. Count over five
+// drainage cycles, including exact alignments with frame boundaries.
+for (const [i, { x, y, z, fall }] of eaves.entries()) {
+  assert.ok(Math.abs(y - 4.905 * fall * fall - 0.04) < 1e-6)
+  for (const fps of [24, 25, 30, 40, 50, 60, 90, 120, 144]) {
+    const scene = new T.Scene()
+    const camera = { position: new T.Vector3(x, 1.56, z) }
+    let count = 0
+    const line = dripLine(scene, {
+      dripAt(u, v, variant) {
+        assert.deepEqual([u, v], [x, z])
+        assert.ok(variant >= 0 && variant < 5)
+        count++
+      },
+    })
+    const dt = 1 / fps
+    for (let n = 0; n <= 20.34 * 5 * fps; n++) {
+      const time = n / fps
+      line.update(time, dt, camera)
+      if (n % 30 === 0) line.update(time, 0, camera)
+      if (scene.children[i].visible) {
+        const p = scene.children[i].position
+        assert.ok(p.y > 0.04 && p.y <= y)
+        assert.equal(p.y, dropAt(i, time).y)
+      }
+    }
+    assert.equal(count, 45, 'Rain pulse count at ' + fps + ' Hz')
+  }
+}
+console.log('Synchronous rain contacts passed at all nine refresh rates.')

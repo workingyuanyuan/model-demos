@@ -115,8 +115,11 @@ export function commons({
     ]) {
       const X = sign * 30.15
       box(X, 0.006, Z, 0.086, 0.012, length, white)
-      for (let k = 0; k < length; k += 5)
-        box(X - sign * 3.87, 0.005, Z - length / 2 + k + 1.04, 0.068, 0.01, 2.08, cream)
+      for (let k = 0; k < length; k += 5) {
+        const z = Z - length / 2 + k + 1.04
+        if (sign > 0 && z > 3.28 && z < 24.56) continue // children's play lot
+        box(X - sign * 3.87, 0.005, z, 0.068, 0.01, 2.08, cream)
+      }
     }
   }
   // Rescue rings are attached to the landward face of the boardwalk railing.

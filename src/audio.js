@@ -454,6 +454,31 @@ export class Soundscape {
     return { gain, tone, pan }
   }
 
+  // Short individual impacts from the existing gutter recording. The
+  // initial pulse is sharp outdoors and filtered if the ray misses the door.
+  dripAt(x, z, variant) {
+    const ctx = this.ctx
+    const clip = this.buffers.get('drip')
+    const ear = this.previousPosition
+    if (!ear || !clip || ctx?.state !== 'running') return
+    const path = viaDoor(this.field, x, 0.055, z)
+    const d = Math.hypot(x - ear.x, 0.055 - ear.y, z - ear.z)
+    const at = ctx.currentTime + d / SOUND_SPEED
+    const { gain, tone, pan } = this.emitter(path.x, path.y, path.z)
+    const source = ctx.createBufferSource()
+    source.buffer = clip
+    const level = (0.52 * path.gain * Math.max(0, 1 - d / 9)) / (1 + 0.28 * d * d)
+    tone.frequency.value = path.cutoff
+    gain.gain.setValueAtTime(0, at)
+    gain.gain.linearRampToValueAtTime(level, at + 0.007)
+    gain.gain.setTargetAtTime(0, at + 0.029, 0.016)
+    source.connect(gain)
+    source.onended = () => {
+      for (const node of [source, gain, tone, pan]) node.disconnect()
+    }
+    source.start(at, [0.509, 3.189, 6.26, 10.58, 11.83][variant], 0.145)
+  }
+
   step(type, onMat = false) {
     if (this.ctx?.state !== 'running') return
     const volume = { wet: 0.26, wood: 0.14, tile: 0.162, splash: 0.19 }[type]
