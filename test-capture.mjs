@@ -22,8 +22,21 @@ try {
   await manualFrames(page)
   await page.goto(url)
   await page.waitForFunction(() => window.studio && window.nextFrame, null, { timeout: 180000 })
+  const readyMs = await page.evaluate(() => performance.now())
   await page.keyboard.press('a')
   await page.waitForFunction(() => studio.sound.buffers.size === 19)
+  const environment = await page.evaluate(() => {
+    const context = studio.renderer.getContext()
+    const info = context.getExtension('WEBGL_debug_renderer_info')
+    return {
+      renderer: context.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : context.RENDERER),
+      height: context.drawingBufferHeight,
+      width: context.drawingBufferWidth,
+    }
+  })
+  environment.browser = browser.version()
+  assert.equal(environment.width, width)
+  assert.equal(environment.height, Math.round((width * 9) / 16))
   await page.evaluate(() => {
     window.now = performance.now()
     const { renderer } = studio
@@ -32,6 +45,12 @@ try {
       const { player, camera } = studio
       if (pose) {
         const [x, z, yaw, pitch] = pose
+        if (
+          studio.blocks.some(
+            ([l, r, b, f]) => x > l - 0.215 && x < r + 0.215 && z > b - 0.215 && z < f + 0.215,
+          )
+        )
+          throw Error('Tripod would intersect a solid at ' + [x, z])
         Object.assign(player, { x, z, yaw, pitch })
       }
       renderer.info.reset()
@@ -48,7 +67,15 @@ try {
       const ms = performance.now() - t
       const { calls, triangles } = renderer.info.render
       const image = renderer.domElement.toDataURL('image/jpeg', 0.96).split(',')[1]
-      return { ms, calls, triangles, image, at: camera.position.toArray() }
+      return {
+        ms,
+        calls,
+        triangles,
+        image,
+        at: camera.position.toArray(),
+        orientation: camera.quaternion.toArray(),
+        fov: camera.fov,
+      }
     }
   })
   const results = []
@@ -139,7 +166,6 @@ try {
         await sound.ctx.close()
         const mix = new OfflineAudioContext(2, Math.ceil((count * rate) / fps), rate)
         sound.loops.clear()
-        sound.bus = null
         sound.setup(mix)
         for (const [id, buffer] of sound.buffers) sound.beginLoops(id, buffer)
         // Offline contexts pause at quantum boundaries for input. Audio logic
@@ -183,9 +209,13 @@ try {
             const { tracks, player, traffic, story } = studio
             if (story.cut) throw Error('Unexpected cut')
             sample.tick = i
-            sample.mat = tracks.marks.filter((o) => o.visible && o.userData.mat).length
+            const wet = tracks.marks.filter((o) => o.visible && o.userData.mat)
+            sample.mat = wet.filter((o) => o.material.uniforms.age.value > 0.02).length
+            const plant = wet.find((o) => o.material.uniforms.age.value === 0)
+            if (plant) sample.contact = { at: plant.position.toArray(), water: plant.userData.amount }
             sample.aim = [player.yaw, player.pitch]
             sample.bus = traffic.bus.position.x
+            sample.delivery = traffic.vehicles.find((v) => v.body.name === 'florist').body.position.x
           }
           return { ...sample, audio: await audioStep(i) }
         },
@@ -211,8 +241,8 @@ try {
       'Did not reach the counter',
     )
     assert.ok(
-      results.some((s) => s.mat && s.aim[1] < -1.2),
-      'No contact while looking down',
+      results.some((s) => s.mat >= 2 && s.aim[1] < -1.2),
+      'Both wet feet should be visible on the mat while looking down',
     )
     assert.ok(
       results.some((s) => s.at[2] < 28.55 && s.aim[0] > 3),
@@ -221,6 +251,20 @@ try {
     assert.ok(results.at(-1).at[2] > 33, 'Did not return to the pavement')
     if (mode === 'tour') {
       assert.equal(results.length, count)
+      const feet = results.filter((s) => s.contact && s.aim[1] < -1.2)
+      assert.equal(feet.length, 2, 'Expected two wet contacts while stopping')
+      const [first, second] = feet
+      assert.ok((second.tick - first.tick) / fps > 0.3)
+      assert.ok(first.contact.water > second.contact.water, 'Expected a lighter second mark')
+      assert.ok(results.some((s) => s.tick > first.tick && s.tick < second.tick && s.mat === 1))
+      assert.ok(
+        results.some((s) => s.at[2] > 31 && s.aim[1] > -0.3 && Math.abs(s.bus - s.at[0]) < 0.4),
+        'No bus crossing while walking by the display',
+      )
+      assert.ok(
+        results.some((s) => s.at[2] < 28.55 && s.aim[0] > 3 && Math.abs(s.delivery - s.at[0]) < 0.6),
+        'No delivery visible on the return',
+      )
       for (const [i, s] of results.entries()) {
         assert.equal(s.tick, i)
         assert.ok(s.calls > 0 && s.triangles > 0, 'Empty frame')
@@ -231,8 +275,12 @@ try {
       }
     }
   }
-  const metadata = mode === 'bench' ? {} : { mode, fps, sampleRate: 48000 }
-  writeFileSync(out + '/metrics.json', JSON.stringify({ width, ...metadata, results }, null, 2))
+  const resources = await page.evaluate(() => {
+    const { memory, programs } = studio.renderer.info
+    return { ...memory, programs: programs.length }
+  })
+  const metadata = mode === 'bench' ? { readyMs, resources } : { mode, fps, sampleRate: 48000 }
+  writeFileSync(out + '/metrics.json', JSON.stringify({ width, environment, ...metadata, results }, null, 2))
   assert.deepEqual(errors, [])
 } finally {
   await browser.close()
