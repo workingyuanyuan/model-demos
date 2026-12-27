@@ -8,12 +8,12 @@ export function transit() {
   const root = new T.Group()
   const traffic = []
   const pi = Math.PI
-  const metal = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.21, metalness: 0.42 })
+  const metal = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.308, metalness: 0.34 })
   const matte = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.79 })
   const glass = new T.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.08,
-    metalness: 0.29,
+    roughness: 0.212,
+    metalness: 0.22,
     transparent: true,
     opacity: 0.48,
     depthWrite: false,
@@ -239,8 +239,14 @@ export function transit() {
       const dest = label('東 ０８　東京駅北口', '#201c17', '#ffc76b', 1.6)
       const badge = label('都 市 交 通', '#369988', '#fff7d2')
       box(ivory, 0, 2.76, 0, length, 0.388, width, metal, 0.092)
-      box(ivory, -0.82, 3.038, 0, 4.84, 0.239, 1.84, metal, 0.107)
+      box(ivory, -0.82, 2.996, 0, 4.84, 0.218, 1.84, metal, 0.107)
       box(black, 0, 1.37, 0, length - 0.1, 0.134, width - 0.132, matte)
+      const entrance = label('入 口  →', '#155648', '#fff9d9', 0.32)
+      const exit = label('←  出 口', '#984621', '#fff4d4', 0.24)
+      // Boarding notices on the curb side. The lettering really reverses
+      // when seen in a display window.
+      decal(entrance, 3.669, 1.652, -b - 0.027, 0.736, 0.254, pi)
+      decal(exit, 1.421, 1.652, -b - 0.027, 0.667, 0.254, pi)
       for (const s of [-1, 1]) {
         // Handrails, strap handles and the interior ceiling liner.
         box(0xe9b659, 0, 2.418, s * 0.492, 9.2, 0.034, 0.034)
@@ -257,7 +263,7 @@ export function transit() {
         }
         for (const x of [-4.784, -2.21, 2.32, 4.83])
           box(amber, x, 0.69, s * (b + 0.019), 0.117, 0.053, 0.028, lamp)
-        box(black, 0, 2.54, s * b, 9.986, 0.06, 0.048)
+        box(black, 0, 2.54, s * b, length - 0.164, 0.06, 0.048)
         box(0x36534e, 0, 2.947, s * b * 0.87, 9.68, 0.024, 0.027)
         box(ivory, 0, 1.166, s * b, length - 0.127, 0.31, 0.036)
         box(navy, 0, 0.95, s * b, length - 0.12, 0.062, 0.033)
@@ -269,8 +275,8 @@ export function transit() {
           box(black, x, 2.01, s * b, 0.1, 1.19, 0.044)
           if (j === 10) continue
           if ((j === 5 || j === 9) && s === -1) {
-            for (const t of [0.25, 0.75]) {
-              box(black, x + t, 0.993, s * (b + 0.03), 0.493, 1.289, 0.037)
+            for (const t of [0.257, 0.771]) {
+              box(black, x + t, 0.993, s * (b + 0.03), 0.506, 1.289, 0.037)
               box(0x344348, x + t, 1.188, s * (b + 0.058), 0.407, 0.828, 0.021)
               box(silver, x + t, 0.554, s * (b + 0.059), 0.39, 0.05, 0.022)
             }
@@ -284,7 +290,7 @@ export function transit() {
         decal(badge, -1.412, 0.745, s * (b + 0.011), 1.57, 0.28, s < 0 ? pi : 0)
         box(ivory, 0, 2.589, s * 0.64, 8.7, 0.067, 0.082, lamp)
         for (let j = 0; j < 7; j++) box(black, -4.36, 0.542 + j * 0.063, s * (b + 0.005), 0.836, 0.027, 0.022)
-        for (let j = 0; j < 11; j++) box(silver, -2.36 + j * 0.32, 3.044, s * 0.924, 0.073, 0.146, 0.021)
+        for (let j = 0; j < 11; j++) box(silver, -2.36 + j * 0.32, 3.006, s * 0.924, 0.073, 0.132, 0.021)
       }
       seat(l - 0.637, 0.63, 1.989, true)
     }
@@ -368,7 +374,8 @@ export function transit() {
     root.add(body)
     traffic.push({ body, wheels, radius, sign, phase })
   }
-  vehicle('bus', 10.15, 2.42, 0.467, [-2.96, 3.08], lanes.near, 1, 161)
+  // Nominal ERGA N5 body envelope and 5.30 m wheelbase, excluding mirrors.
+  vehicle('bus', 10.43, 2.485, 0.467, [-2.405, 2.895], lanes.near, 1, 161)
   vehicle('truck', 3.36, 1.46, 0.282, [-1.064, 1.141], lanes.far, -1, 140)
   vehicle('taxi', 4.64, 1.714, 0.328, [-1.396, 1.346], lanes.near, 1, 231)
   function update(timeSeconds) {

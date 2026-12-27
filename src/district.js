@@ -529,6 +529,44 @@ export function district({
     for (const z of [-37.62, -32.38]) box(s * 168, 5.38, z, 34, 5.56, 0.53, dark)
     box(s * 168, 8.68, -35, 34, 0.63, 5.86, tile)
   }
+  // Beyond the last pedestrian guardrail you can see across a service
+  // street. These staggered rear elevations break up the skyline from both
+  // long axes. The two transit tunnels still have full clearances.
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 7; i++) {
+      const z = -26.6 + 9.12 * i
+      const face = 146 + ((i * 7 + 5 * s + 10) % 4) * 2.1
+      const n = 2 + ((i * 3 + 8 + s * 2) % 5)
+      const h = n * 3.06 + 0.38,
+        w = i === 6 ? 10.1 : 8.68
+      const surface = [tile, granite, white, dark][(i + 4 + s) % 4]
+      const at = (x, y, u, a, b, c, m) => box(s * (face + x), y, z + u, a, b, c, m)
+      at(4, h * 0.5, 0, 8, h, w, surface)
+      at(3.96, h, 0, 8.4, 0.28, w + 0.46, granite)
+      at(4.7, h + 0.86, 1.63, 3.86, 1.63, 3.6, steel)
+      if (i % 2 === 0) post(s * (face + 3.89), h + 2.18, z + 1.8, 0.059, 4.25, steel, 6)
+      // Recessed loading bay, lintel and a rain leader.
+      at(-0.033, 1.28, -0.78, 0.09, 2.56, 4.79, ink)
+      at(-0.11, 1.25, -0.78, 0.08, 2.42, 4.58, steel)
+      at(-0.44, 2.69, -0.51, 1.06, 0.21, 6.52, dark)
+      at(-0.286, 2.556, -0.78, 0.073, 0.075, 2.1, glow)
+      at(-0.034, 1.12, 2.388, 0.12, 2.28, 1.31, teal)
+      at(-0.105, 1.68, 2.388, 0.034, 0.61, 1.15, coolGlass)
+      at(-0.12, h * 0.5, -3.89, 0.14, h, 0.139, steel)
+      for (let j = 1; j < n; j++) {
+        const y = j * 3.06 + 1.53
+        at(-0.085, y - 0.94, 0, 0.4, 0.122, w - 0.05, tile)
+        for (let u = -1; u <= 1; u++) {
+          at(-0.04, y, u * 2.36, 0.12, 1.58, 1.99, ink)
+          at(-0.11, y, u * 2.36, 0.035, 1.393, 1.84, (u + 8 + i + 3 * j) % 7 === 0 ? lightGlass : coolGlass)
+          at(-0.146, y, u * 2.36, 0.062, 1.43, 0.06, steel)
+        }
+      }
+      // A second row fills the alleys and is set back from the parapet.
+      const high = 17 + (((i + 3) * 7) % 12)
+      at(17, high * 0.5, 1, 7, high, 10.28, granite)
+    }
+  }
   // The crossings terminate at the boarding pavement.
   for (const s of [-1, 1]) {
     for (let j = 0; j < 10; j++) box(s * 15.54, 0.009, 23.85 + j * 0.717, 3.1, 0.012, 0.43, white)

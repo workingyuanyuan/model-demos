@@ -93,6 +93,10 @@ export function florist(
           y = 4.71 + (sign === 1 ? 3.13 : 0)
         if (y + 0.83 > roof) continue
         box(cx, y + 0.77 - h / 2, 44.324, 1.75, h, 0.041, sign > 0 ? tin : mint)
+        // Head boxes are carried by the two reveals of the existing window.
+        box(cx, y + 0.803, 44.334, 1.83, 0.074, 0.284, steel)
+        for (const end of [-1, 1])
+          box(cx + end * 0.872, y + 0.758 - h * 0.5, 44.329, 0.032, h + 0.057, 0.158, dark)
         const strips = Math.floor(h / 0.121)
         for (let j = 1; j <= strips; j++) box(cx, y + 0.77 - 0.121 * j, 44.29, 1.76, 0.021, 0.031, steel)
       }
@@ -118,6 +122,11 @@ export function florist(
       ac(scene, x - 3.8, 3.52, 43.92, pi)
       ac(scene, x - 2.88, 3.52, 43.92, pi)
       box(x - 3.34, 3.49, 43.92, 1.97, 0.052, 0.47, dark)
+      for (const anchor of [x - 4.042, x - 2.628]) {
+        box(anchor, 3.47, 44.06, 0.049, 0.082, 0.859, steel)
+        box(anchor, 3.721, 44.438, 0.071, 0.56, 0.15, steel)
+        line([anchor, 3.449, 43.707], [anchor, 3.966, 44.404], 0.022, steel)
+      }
       line([x - 4.6, 4.72, 44.14], [x - 4.6, 3.74, 44.14], 0.026, cream)
       line([x - 4.6, 3.74, 44.14], [x - 4.02, 3.74, 44.05], 0.026, cream)
     }

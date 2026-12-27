@@ -404,6 +404,11 @@ function residences(tools, stock, rand) {
       if (!vent) continue
       const yaw = Math.atan2(vent.position.x - x, vent.position.z - z)
       const { label, piece, point } = frontage(x, z, yaw, tools)
+      for (const t of sides) {
+        piece(0.318 * t, 0.326, 0, 0.068, 0.039, 0.449, steel)
+        piece(0.318 * t, 0.183, -0.213, 0.068, 0.347, 0.045, steel)
+        line(point(t * 0.318, 0.039, -0.212), point(t * 0.318, 0.323, 0.181), 0.019, steel)
+      }
       piece(0.412, 0.68, 0.213, 0.007, 0.601, 0.009, steel)
       label(plates[12], 0, 0.956, 0.211, 0.156, 0.075)
       line(point(-0.42, 0.76, 0), point(-0.555, 0.76, -0.119), 0.031, cream)

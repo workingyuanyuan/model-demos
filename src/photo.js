@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { canvasTexture } from './canvas'
 import { asset } from './assets'
 
@@ -11,6 +12,7 @@ export async function photoShop({ scene, block }) {
   scene.add(root)
   const cube = new T.BoxGeometry(),
     plane = new T.PlaneGeometry()
+  const rolled = new RoundedBoxGeometry(1, 1, 1, 1, 0.052)
   const round = new T.CylinderGeometry(1, 1, 1, 20)
   function finish(color, surface = 'paint', metalness = 0, roughness = 0.58) {
     const m = new T.MeshStandardMaterial({ color, roughness, metalness })
@@ -95,6 +97,42 @@ export async function photoShop({ scene, block }) {
     card('#adbdb2', '#1b3935', '同時プリント', 'L サイズ  39 円'),
     card('#ebe1cd', '#992e21', '本日特価', '中古カメラ・レンズ'),
   ]
+  const pi = Math.PI
+  const stockTags = [
+    card('#eadfbe', '#251f20', 'レンズ', 'A-23  50mm'),
+    card('#8d2f21', '#e6e3ce', '要修理', 'お預かり'),
+    card('#d0cabc', '#313325', '雨音', '35 mm'),
+    card('#d8c9af', '#123839', '現像済', '№ 0063'),
+  ]
+  const catalogue = card('#d4cfb8', '#3e3431', '雨音写真機店　品番', '11  ││┃││┃┃│  24')
+  const repair = paint(
+    canvasTexture(512, 704, (g, w, h) => {
+      g.fillStyle = '#ddccac'
+      g.fillRect(0, 0, w, h)
+      g.fillStyle = '#2f4647'
+      g.font = 'bold 52px "Noto Sans CJK JP",sans-serif'
+      g.fillText('修理お預り票', 32, 96)
+      g.font = '24px monospace'
+      g.fillText('No. 1136', 362, 54)
+      g.fillRect(28, 120, 454, 5)
+      for (const [i, t] of ['お名前', 'お電話', '機種', '故障内容', 'お見積り', 'お渡し日'].entries()) {
+        g.fillText(t, 35, 180 + 69 * i)
+        g.fillRect(34, 193 + 69 * i, 437, 2)
+      }
+      g.font = 'italic 39px serif'
+      g.fillText('AM − 7  ／ 1.8', 192, 315)
+      g.fillText('露出計', 192, 386)
+      g.fillStyle = '#9c301d'
+      g.font = 'bold 36px serif'
+      g.fillText('雨音写真機店', 40, 636)
+      g.strokeStyle = '#9c301d'
+      g.lineWidth = 6
+      g.beginPath()
+      g.arc(392, 597, 59, 0, 2 * pi)
+      g.stroke()
+      g.fillText('受付', 357, 610)
+    }),
+  )
   const sign = paint(
     canvasTexture(2048, 240, (g) => {
       g.fillStyle = '#133d45'
@@ -174,7 +212,11 @@ export async function photoShop({ scene, block }) {
     for (const x of [1.09, 3.26]) box(steel, s * x, 1.34, -0.716, 0.022, 1.13, 0.037)
     for (const y of [1.15, 1.55, 1.94]) {
       box(dark, s * 2.18, y, -0.509, 2.34, 0.021, 0.44)
+      // A lip cuts direct glare at eye level. The tube remains visible
+      // from below, so it never draws a white line across the bus windows.
       box(tube, s * 2.18, y - 0.022, -0.34, 2.26, 0.016, 0.012)
+      box(dark, s * 2.18, y - 0.014, -0.31, 2.34, 0.046, 0.013)
+      box(steel, s * 2.18, y - 0.036, -0.313, 2.34, 0.004, 0.021)
     }
     for (let i = 0; i < 3; i++) {
       const x = s * (1.43 + 0.74 * i)
@@ -185,24 +227,58 @@ export async function photoShop({ scene, block }) {
     }
     // Low bookcases with the backs of the shop windows as headers.
     solid(oak, s * 3.12, 0.372, -3.03, 0.545, 0.65, 3.59)
+    // Film envelopes, slip cases and returned lenses. All stock fits
+    // between the uprights, including the exposed end by the doorway.
     for (let i = 0; i < 6; i++) {
-      box(oak, s * 3.13, 1.56, -1.28 - i * 0.702, 0.52, 2.18, 0.042)
-      for (const h of [0.88, 1.31, 1.74, 2.17]) {
-        const z = -1.582 - i * 0.702
-        if (i === 5) break
-        for (let j = 0; j < 4; j++) {
-          const b = 0.124 + 0.025 * ((j + i) % 3)
-          box(
-            [black, cyan, leather, ivory][(j + 2 * i + Math.round(3 * h)) % 4],
-            s * 3.087,
-            h + b * 0.5 - 0.16,
-            z + 0.15 * j,
-            0.386,
-            b,
-            0.139,
-          )
-          box(steel, s * 2.891, h - 0.119, z + 0.15 * j, 0.01, 0.024, 0.093)
+      const edge = -1.28 - i * 0.702
+      box(oak, s * 3.13, 1.56, edge, 0.52, 2.18, 0.042)
+      if (i === 5) continue
+      for (let row = 0; row < 4; row++) {
+        const y = 0.723 + row * 0.43,
+          z = edge - 0.351
+        const type = (i * 7 + row * 3 + s + 2) % 6
+        if (type === 1) {
+          for (let a = -1; a <= 1; a++) {
+            const x = s * 3.021,
+              u = z + 0.174 * a
+            const h = 0.125 + 0.038 * (a + 1)
+            mesh(round, black, x, y + h / 2, u, 0.068, h, 0.068)
+            for (const off of [0.014, h * 0.66, h - 0.008])
+              mesh(round, off === 0.014 ? steel : leather, x, y + off, u, 0.073, 0.015, 0.073)
+            mesh(round, glass, x, y + h + 0.001, u, 0.061, 0.002, 0.061)
+          }
+        } else if (type === 4) {
+          for (let j = 0; j < 3; j++) {
+            const u = z + 0.006 * Math.cos(j * 2 + i)
+            box(j === 1 ? cyan : ivory, s * 3.109, y + 0.037 + j * 0.077, u, 0.362, 0.074, 0.457)
+            box(dark, s * 2.924, y + 0.04 + j * 0.077, u, 0.012, 0.031, 0.091)
+            panel(stockTags[(j + i) % 4], s * 2.916, y + 0.04 + j * 0.077, u, 0.088, 0.028, (-s * pi) / 2)
+          }
+        } else {
+          const count = type === 3 ? 6 : 4
+          const step = 0.621 / count
+          for (let j = 0; j < count; j++) {
+            if (j === count - 1 && (row + i) % 4 === 2) continue
+            const h = type === 3 ? 0.343 - 0.024 * ((i + 3 * j) % 4) : 0.153 + 0.033 * ((i + 3 * j) % 5)
+            const u = z + (j - (count - 1) / 2) * step
+            const x = 2.909 + 0.012 * Math.sin(7 * j + 3 * row + i)
+            const c = [black, cyan, leather, ivory, rubber][(i + row + Math.floor(j / 2)) % 5]
+            box(c, s * (x + 0.177), y + h * 0.5, u, 0.354, h, step - 0.008)
+            box(steel, s * (x - 0.003), y + h * 0.86, u, 0.009, 0.004, step - 0.009)
+            panel(
+              stockTags[(i + j + row) % 4],
+              s * (x - 0.008),
+              y + h * 0.415,
+              u,
+              step * 0.76,
+              step * 0.42,
+              (-s * pi) / 2,
+            )
+            if (count === 6) box(black, s * (x - 0.004), y + h * 0.72, u, 0.011, 0.021, 0.021)
+          }
         }
+        if ((row * 3 + i) % 4 !== 3)
+          panel(catalogue, s * 2.854, y - 0.023, z + 0.061, 0.16, 0.035, (-s * pi) / 2)
       }
     }
     for (const y of [0.7, 1.13, 1.56, 1.99, 2.42]) {
@@ -218,6 +294,19 @@ export async function photoShop({ scene, block }) {
     for (let k = 0; k < 3; k++) {
       box(ivory, s * 1.996, 0.84 + k * 0.68, -5.427, 1.52, 0.612, 0.058)
       panel(s > 0 ? notes[k] : photos[2 - k], s * 1.996, 0.84 + k * 0.68, -5.395, 1.46, 0.555)
+    }
+  }
+  // The sunshade of the second-hand case also holds the repair slips.
+  // Its width leaves the glass beside the door transparent in both directions.
+  box(black, -2.6, 1.36, -0.747, 1.395, 1.145, 0.029)
+  for (const x of [-3.186, -2.6, -2.014]) box(dark, x, 1.375, -0.77, 0.019, 1.106, 0.027)
+  for (let j = 0; j < 2; j++) {
+    const x = -2.61 + j * 0.046
+    box(oak, x, 1.166 + j * 0.476, -0.797, 0.892, 0.052, 0.072)
+    for (let i = -1; i <= 1; i++) {
+      const height = 1.303 + j * 0.476 + 0.019 * i
+      panel(repair, x + 0.256 * i, height, -0.829, 0.209, 0.279, pi).rotation.z = 0.058 * i - 0.023 * j
+      box(steel, x + 0.256 * i, height + 0.101, -0.842, 0.039, 0.069, 0.012)
     }
   }
   // Perforated ceiling joints, threshold and twin tracks.
@@ -249,13 +338,14 @@ export async function photoShop({ scene, block }) {
   const speeds = card('#1c2021', '#ded5bd', '125   250   500', 'F  4   5.6   8   11')
   const logo = card('#0b0e0e', '#ece5d1', '雨 音', 'A M - 7')
   function camera(x, y, z, i) {
+    const begin = root.children.length
     const shell = i % 3 === 1 ? black : steel
-    box(leather, x, y + 0.067, z, 0.202, 0.119, 0.097)
+    mesh(rolled, [leather, black, oak, rubber][i % 4], x, y + 0.067, z, 0.202, 0.119, 0.097)
     box(black, x, y + 0.065, z - 0.05, 0.174, 0.078, 0.006)
     panel(speeds, x, y + 0.069, z - 0.054, 0.088, 0.035, Math.PI)
     box(dark, x - 0.045, y + 0.161, z - 0.022, 0.067, 0.009, 0.017).rotation.y = 0.19
     box(black, x, y + 0.137, z - 0.049, 0.041, 0.027, 0.018)
-    box(shell, x, y + 0.122, z, 0.21, 0.04, 0.104)
+    mesh(rolled, shell, x, y + 0.122, z, 0.21, 0.04, 0.104)
     box(dark, x, y + 0.018, z, 0.205, 0.018, 0.105)
     box(shell, x, y + 0.149, z, 0.086, 0.033, 0.074)
     box(black, x, y + 0.136, z + 0.046, 0.075, 0.04, 0.022)
@@ -274,7 +364,23 @@ export async function photoShop({ scene, block }) {
       mesh(round, m, x, y + 0.073, z + t, r, t > 0.12 ? 0.005 : 0.019, r).rotation.x = Math.PI / 2
     }
     box(red, x + 0.061, y + 0.09, z + 0.051, 0.009, 0.009, 0.005)
-    panel(label, x + 0.187, y + 0.033, z + 0.166, 0.113, 0.052).rotation.x = -0.3
+    // A few compact rangefinders among the SLRs. The viewfinder and
+    // optical coating catch a different sliver of light on each body.
+    if (i % 3 === 2) box(glass, x - 0.069, y + 0.124, z + 0.054, 0.041, 0.03, 0.006)
+    else mesh(round, ivory, x + 0.073, y + 0.164, z, 0.009, 0.01, 0.009)
+    const mount = new T.Group()
+    const lensScale = [0.79, 0.93, 0.71, 1][i % 4]
+    for (const o of root.children.slice(begin)) {
+      o.position.sub(new T.Vector3(x, y, z))
+      mount.add(o)
+    }
+    mount.position.set(x, y - 0.006 * lensScale, z)
+    mount.rotation.y = 0.243 * Math.cos(1.83 * i)
+    mount.scale.set(lensScale, lensScale, i % 3 === 0 ? 1.12 : lensScale)
+    root.add(mount)
+    const tag = i % 4 === 2 ? stockTags[2] : label
+    box(ivory, x + 0.151, y + 0.027, z + 0.159, 0.114, 0.056, 0.008).rotation.x = -0.3
+    panel(tag, x + 0.151, y + 0.029, z + 0.164, 0.109, 0.052).rotation.x = -0.3
   }
   for (let j = 0; j < 2; j++)
     for (let i = 0; i < 5; i++) {
