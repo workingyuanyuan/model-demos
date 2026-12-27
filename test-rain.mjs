@@ -147,8 +147,8 @@ try {
     if (mat.material.opacity >= first || !mat.visible) throw Error('Abrupt evaporation')
     tracks.update(t + 50)
     if (tracks.marks.some((o) => o.visible)) throw Error('Permanent footprints')
-    // Exact mid-turn pose from the first 24 Hz survey. A 333 m pavement
-    // edge used to pierce the opaque wooden cabinet at this angle.
+    // Exact mid-turn pose from the first 24 Hz survey. A 334 m road
+    // marking used to pierce the opaque wooden cabinet at this angle.
     traffic.update = () => runTraffic(4.04)
     const tick = p.tick
     Object.assign(p, { x: 21.0192, z: 28.34957, yaw: 1.9260496, pitch: -0.013569 })
