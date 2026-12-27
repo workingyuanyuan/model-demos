@@ -3,6 +3,7 @@ import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
 export function east({
+  scene,
   box,
   post,
   line,
@@ -452,6 +453,7 @@ export function east({
   for (const x of [84, 88, 99, 103, 111, 115, 125]) bench(x, 25)
   for (const x of [86, 90, 97, 101]) bench(x, -28.8)
   eastQuarter({
+    scene,
     plantBed,
     white,
     box,

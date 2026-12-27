@@ -3,6 +3,7 @@ import { marketBlocks } from './marketBlocks.js'
 import * as T from 'three'
 
 export function west({
+  scene,
   animations,
   box,
   post,
@@ -439,6 +440,7 @@ export function west({
     }
   }
   marketBlocks({
+    scene,
     box,
     post,
     line,

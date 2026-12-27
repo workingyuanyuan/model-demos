@@ -429,6 +429,36 @@ export function ac(scene, x, y, z, yaw) {
   box(g, chrome, 0.284, 0.525, 0.159, 0.101, 0.009, 0.003)
   for (let i = 0; i < 8; i++) box(g, iron, 0.284, 0.144 + i * 0.018, 0.155, 0.15, 0.006, 0.004)
   for (let i = 0; i < 12; i++) box(g, iron, -0.404, 0.34, 0.111 - i * 0.02, 0.004, 0.41, 0.009)
+  return g
+}
+
+// Back brackets, an insulated line set and a condensate hose. Use the same
+// model as the units across the bus lane. The anchor is the centre of the
+// unit, facing outwards. The wall may be behind a narrow air gap.
+export function wallUnit(scene, x, y, z, yaw, gap) {
+  const scale = 1.13
+  const g = ac(scene, x, y - 0.332 * scale, z, yaw)
+  g.scale.setScalar(scale)
+  const wall = -gap / scale
+  const base = -g.position.y / scale
+  const pipe = '#dbd3bf'
+  for (const t of [-0.264, 0.264]) {
+    box(g, steel, t, -0.015, (wall + 0.18) / 2, 0.056, 0.03, 0.18 - wall)
+    box(g, steel, t, -0.125, wall, 0.062, 0.288, 0.034)
+    rod(g, steel, 0.013, [t, -0.24, wall], [t, -0.02, 0.137])
+  }
+  rod(g, pipe, 0.027, [0.38, 0.263, -0.031], [0.475, 0.267, -0.072])
+  rod(g, pipe, 0.027, [0.475, 0.267, -0.072], [0.475, 0.576, -0.072])
+  rod(g, pipe, 0.027, [0.475, 0.576, -0.072], [0.475, 0.59, wall])
+  rod(g, pipe, 0.014, [0.348, 0.079, -0.086], [0.374, base + 0.052, wall + 0.024])
+  const service = artwork('service', 192, 96, (c) => {
+    c.fillStyle = '#d9d7c8'
+    c.fillRect(0, 0, 192, 96)
+    print(c, '点検済', 96, 38, 32, '#2b4453', 146)
+    print(c, '保守   06-347', 96, 79, 23, '#3b434a', 168)
+    weather(c, 192, 96, 115)
+  })
+  panel(g, service, 0.28, 0.369, 0.156, 0.119, 0.059)
 }
 
 const leaves = new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 0.57 })
