@@ -75,7 +75,7 @@ export function guide() {
     bar.hidden = !playing || !(p.review || (hints.checked && performance.now() < hideAt))
     bar.classList.toggle('raised', !!p.review)
     album.setAttribute('aria-pressed', String(!!p.review))
-    ring.hidden = (!playing && !double?.aimed) || !aimed || !hints.checked
+    ring.hidden = p.review || (!playing && !double?.aimed) || !aimed || !hints.checked
     if (!ring.hidden) {
       ring.classList.toggle('ready', progress >= 1)
       ring.style.setProperty('--size', 9 - 3 * progress + 'px')
