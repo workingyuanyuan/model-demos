@@ -159,9 +159,14 @@ export async function light(scene, probes, low, jar) {
             '#include <fog_fragment>',
             `
     vec3 V=normalize(p-cameraPosition);
-    float f=1.-exp(-pow(.0074*vFogDepth,2.));
+    // Use path length, so a distant wall does not change colour on
+    // a pan. Above the humid street, approximate the path average of
+    // a thin ground layer plus a persistent high-altitude haze.
+    float airMass=.55+.45/(1.+.0625*max(0.,p.y-2.));
+    float depth=.0074*length(vViewPosition)*airMass;
+    float f=1.-exp(-depth*depth);
     float glow=pow(max(dot(V,vec3(-.064,.148,-.987)),0.),16.);
-    gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.47,.45,.53)+vec3(1.34,.55,.12)*glow,f)+vec3(1.,.41,.09)*glow*min(.5,.004*vFogDepth);
+    gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.47,.45,.53)+vec3(1.34,.55,.12)*glow,f)+vec3(1.,.41,.09)*glow*min(.5,.004*length(vViewPosition));
    `,
           )
     }

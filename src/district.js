@@ -157,11 +157,38 @@ export function district({
     for (let j = 0; j < 13; j++) {
       const z = -35 + j * 7.7,
         x = s * (154 + random() * 16),
-        h = 10 + random() * 30
+        floors = Math.round((10 + random() * 30) / 3.06)
       if (j === 4 || crossesTransit(z, 3.85)) continue
+      // The last row can still be seen beyond the trees on the bus
+      // avenue. Finish whole floors, including an odd top storey. The old
+      // six-metre panels could overrun the roof or leave a blank attic.
+      const h = floors * 3.06
       box(x, h / 2, z, 13, h, 7.7, concrete[j % 4])
-      for (let k = 0; k < h - 3; k += 6)
-        panel(x - s * 6.59, k + 3, z, 7.64, 5.94, upper[(j + 2) % 6], (-s * pi) / 2)
+      const residential = floors > 7 ? floors - 4 - (floors % 2) : floors - (floors % 2)
+      for (let k = 0; k < residential; k += 2)
+        panel(x - s * 6.59, (k + 1) * 3.06, z, 7.64, 6.06, upper[(j + 2) % 6], (-s * pi) / 2)
+      // Strips of office windows are high enough to clear the nearer
+      // roofs. Break one or two bands with a lit room on each block.
+      for (let k = residential; k < floors; k++) {
+        const y = (k + 0.5) * 3.06
+        box(x - s * 6.5, y, z, 0.18, 1.72, 7.12, ink)
+        if ((j + k) % 3 === 1)
+          box(x - s * 6.61, y, z + 1.87 * (((k + j) % 4) - 1.5), 0.095, 1.5, 1.42, lightGlass)
+        box(x - s * 6.54, y - 0.963, z, 0.44, 0.22, 7.46, tile)
+      }
+      const side = z > 40 ? -1 : 1
+      for (let k = 1; k < floors; k++) {
+        const y = (k + 0.5) * 3.06
+        box(x - s * 2.64, y, z + side * 3.85, 6.51, 1.53, 0.15, coolGlass)
+        if ((k + j) % 4 === 2) box(x - s * 3.2, y, z + side * 3.94, 2.06, 1.44, 0.084, lightGlass)
+      }
+      box(x, h + 0.125, z, 13.32, 0.25, 8.03, dark)
+      const core = x + s * (((5 * j) % 7) - 3)
+      box(core, h + 1.26, z - 1, 3.49, 2.38, 3.72, concrete[(j + 1) % 4])
+      if (j % 3 === 0) {
+        post(core, h + 4.25, z - 1, 0.095, 5.68, steel, 6)
+        box(core, h + 6.83, z - 1, 0.16, 0.12, 2.61, steel)
+      }
     }
   }
   // Lattice communications tower above the far bank.
