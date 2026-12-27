@@ -240,7 +240,7 @@ export function transit() {
       }
     }
     if (bus) {
-      const dest = label('東 ０８　東京駅北口', '#201c17', '#ffc76b', 1.6)
+      const dest = label('東 ０８　中央駅北口', '#201c17', '#ffc76b', 1.6)
       const badge = label('都 市 交 通', '#369988', '#fff7d2')
       box(ivory, 0, 2.76, 0, length, 0.388, width, metal, 0.092)
       box(ivory, -0.82, 2.996, 0, 4.84, 0.218, 1.84, metal, 0.107)
@@ -299,7 +299,7 @@ export function transit() {
       seat(l - 0.637, 0.63, 1.989, true)
     }
     if (truck) {
-      const badge = label('東 京　青 果 便', '#f7eddb', '#194838')
+      const badge = label('朝 市　青 果 便', '#f7eddb', '#194838')
       box(ivory, -0.631, 1.376, 0, 2.081, 1.664, width + 0.029, metal, 0.055)
       box(ivory, 1.043, 1.817, 0, 1.103, 0.132, width, metal, 0.065)
       box(0x587686, 1.571, 1.44, 0, 0.027, 0.712, width - 0.068, glass, 0, 0.21)

@@ -183,7 +183,7 @@ WIDTH=1280 FPS=30 node test-capture.mjs http://127.0.0.1:5173/ finalfilm tour
 npm run capture:encode -- shots/finalfilm shots/finalfilm/walk.mp4
 ```
 
-### 正式版重建
+### 正式版重建（測試版本 `a3558c9`）
 
 將分支的 Git 追蹤檔案匯出至空目錄，以 Node.js 24.22.3 重新安裝鎖定依賴。各執行一次 `npm run build:pages` 和 `npm run build`，網站輸出與已測試的每個檔案相同。單檔的 SHA-256 也相同。Vite 提醒主程式經過最小化後約 869 kB（gzip 約 282 kB），超過 500 kB 的預設提醒值。此建置仍維持單一入口，方便連同圖片和音效打包。
 

@@ -516,7 +516,7 @@ export function district({
   block(ex, ez, 1.99, 0.276)
   // Covered stop facing the bus lane, with posted departures.
   const stop = label('夕凪橋前', '#11493b', '#fffce2', 0.25, false)
-  const timetable = label('東 ０８　東京駅北口', '#ece6c9', '#173935', 0.06, false)
+  const timetable = label('東 ０８　中央駅北口', '#ece6c9', '#173935', 0.06, false)
   for (const x of [-10, -4]) {
     post(x, 1.48, 32.76, 0.078, 2.96, teal)
     block(x, 32.76, 0.19, 0.19)

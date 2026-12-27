@@ -1044,7 +1044,7 @@ export function izakaya(scene, block) {
           for (const x of [94, 418]) {
             text(g, '日本酒　精米歩合' + (50 + i * 2) + '％', x, 66, 13, ink)
             text(g, 'アルコール分　十五度', x, 88, 12, ink)
-            text(g, '東京 醸造元', x, 120, 16, ink)
+            text(g, '蔵元直送', x, 120, 16, ink)
           }
         },
         30,

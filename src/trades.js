@@ -307,7 +307,7 @@ function shop(scene, block, salon, animations = []) {
         text(g, name, 192, 151, 81, ink, 318)
         rect(g, ink, 46, 208, 292, 51)
         text(g, en, 192, 235, 30, bg, 264)
-        text(g, salon ? 'TOKYO   •   150 mL' : '衣料用洗剤   500 g', 192, 302, 20, ink, 206)
+        text(g, salon ? 'SALON   •   150 mL' : '衣料用洗剤   500 g', 192, 302, 20, ink, 206)
       },
       10,
     ),
