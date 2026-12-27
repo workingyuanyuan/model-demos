@@ -1,4 +1,4 @@
-import { lots, machines } from './layout'
+import { lots, machines, roomAt } from './layout'
 import { firstReturns, passingSource, roomField, SOUND_SPEED, viaDoor } from './acoustics'
 import { asset } from './assets'
 const CLIPS = [
@@ -139,6 +139,7 @@ export class Soundscape {
     this.muted = false
     this.buffers = new Map()
     this.loops = new Map()
+    this.cues = new Map()
     this.elapsed = 0
     this.previousPosition = null
     this.inside = 0
@@ -329,6 +330,40 @@ export class Soundscape {
     this.loops.set(name, layers)
   }
 
+  // Items inside a shop stay attached to the service opening when
+  // heard from outside. Follow a playing clip as well as the loops.
+  routeFromShop(layer, x, z, amount, now) {
+    const [sx, sy, sz] = layer.position
+    if (!layer.outlet) return this.route(layer, sx, sy, sz, amount, now)
+    const [id, doorX, doorZ] = layer.outlet
+    const local = this.field?.id === id ? this.inside : 0
+    const leak = 0.4 / (1 + (Math.hypot(x - doorX, z - doorZ) / 2.2) ** 2)
+    this.route(
+      layer,
+      doorX + (sx - doorX) * local,
+      sy,
+      doorZ + (sz - doorZ) * local,
+      amount * (leak + (1 - leak) * local),
+      now,
+      2050 + 13950 * local,
+    )
+  }
+
+  fadeCue(id) {
+    const previous = this.cues.get(id)
+    if (!previous) return
+    this.cues.delete(id)
+    const now = previous.source.context.currentTime
+    smooth(previous.gain.gain, 0, now, 0.018)
+    previous.source.stop(now + 0.095)
+  }
+
+  followCue(voice, x, z, now) {
+    const [sx, , sz] = voice.position
+    const d = Math.hypot(x - sx, z - sz)
+    this.routeFromShop(voice, x, z, voice.volume / (1 + 0.15 * d * d), now)
+  }
+
   update(dt, x, y, z, yaw, inside, room) {
     this.elapsed += dt
     this.inside = Math.min(1, Math.max(0, inside))
@@ -349,7 +384,7 @@ export class Soundscape {
     this.updateRoom(yaw, now)
     for (const [name, layers] of this.loops) {
       for (const layer of layers) {
-        const { position, volume, radius, outlet } = layer
+        const { position, volume, radius } = layer
         if (!position) {
           smooth(this.bed.gain, volume * (1 - 0.9 * this.inside), now)
           if (this.field) {
@@ -359,27 +394,15 @@ export class Soundscape {
           } else smooth(this.door.gain.gain, 0, now)
           continue
         }
-        let [sx, sy, sz] = position
+        const [sx, sy, sz] = position
         const distance = Math.hypot(x - sx, y - sy, z - sz)
         let amount = volume / (1 + (distance / radius) ** 2)
         if (name === 'gears' && this.taken?.[2]) amount = 0
         if (name === 'furin' && this.taken?.[1]) amount = 0
-        if (outlet) {
-          // The washer and café leak out of their own doors. When inside
-          // the source room, listen directly without crossing its façade.
-          const [id, doorX, doorZ] = outlet
-          const local = this.field?.id === id ? this.inside : 0
-          const leak = 0.4 / (1 + (Math.hypot(x - doorX, z - doorZ) / 2.2) ** 2)
-          sx = doorX + (sx - doorX) * local
-          sz = doorZ + (sz - doorZ) * local
-          amount *= leak + (1 - leak) * local
-          const cutoff = 2050 + 13950 * local
-          this.route(layer, sx, sy, sz, amount, now, cutoff)
-        } else {
-          this.route(layer, sx, sy, sz, amount, now)
-        }
+        this.routeFromShop(layer, x, z, amount, now)
       }
     }
+    for (const voice of this.cues.values()) this.followCue(voice, x, z, now)
 
     if (previous && previous.x < DOOR_X !== x < DOOR_X) {
       const fraction = (DOOR_X - previous.x) / (x - previous.x)
@@ -423,7 +446,7 @@ export class Soundscape {
     this.route(this.train, trainX, 5.5, -35, volume, now)
   }
 
-  oneShot(name, { position, volume, rate = 1, offset = 0, room = false, footPan = 0, onMat = false }) {
+  oneShot(name, { position, volume, rate = 1, offset = 0, room = false, footPan = 0, onMat = false, cue }) {
     let buffer = this.buffers.get(name)
     if (this.ctx && (name === 'gong' || name === 'tick')) {
       this.clockSounds ??= {}
@@ -435,7 +458,7 @@ export class Soundscape {
     source.buffer = buffer
     source.playbackRate.value = rate
     let gain, tone, pan
-    if (name === 'rail' && position) {
+    if ((name === 'rail' || cue) && position) {
       ;({ gain, tone, pan } = this.emitter(...position))
     } else {
       gain = this.ctx.createGain()
@@ -458,7 +481,22 @@ export class Soundscape {
     }
     gain.gain.value = volume
     source.connect(gain)
+    // A dial, confirmation bell and transport can play together. Each
+    // owns one voice so a long, slowed recording cannot stack on itself.
+    if (cue && position) {
+      this.fadeCue(cue)
+      const outlet = roomAt(position[0], position[2])
+      const voice = { source, gain, tone, pan, position, volume, outlet, shop: outlet?.[0] }
+      this.cues.set(cue, voice)
+      const ear = this.previousPosition
+      if (ear) {
+        // Keep the sharp onset of the latch when in the same room.
+        if (this.field?.id !== voice.shop) gain.gain.value = 0
+        this.followCue(voice, ear.x, ear.z, this.ctx.currentTime)
+      }
+    }
     source.onended = () => {
+      if (cue && this.cues.get(cue)?.source === source) this.cues.delete(cue)
       source.disconnect()
       gain.disconnect()
       tone?.disconnect()

@@ -37,45 +37,48 @@ export function doubleExposure(tools, sound) {
   const ray = new T.Vector3()
   let nextSound = 0,
     lastSite,
+    lastReady,
     aimedAt
 
   function refresh() {
     state.ready = state.positions.every((offset) => offset === 0)
     print.develop(state.positions, state.ready, state.copies > 0)
   }
-  function play(name, position, rate, volume) {
-    sound.oneShot(name, { position, rate, volume, room: true })
+  function play(name, position, rate, volume, cue = name) {
+    sound.oneShot(name, { position, rate, volume, cue })
   }
-  function adjust(i, side, time) {
+  function adjust(i, side) {
     const dial = state.positions
     dial[i] = ((dial[i] + side + 7) % 5) - 2
     refresh()
     play('latch', [stations[i] + side * 0.55, 1.35, desk], 1.35, 0.21)
     if (!dial[i]) play('cloche', [stations[i], 1.8, desk], 1.09, 0.22)
-    nextSound = time + 0.38
   }
 
-  function soundOfCarriers(time, p) {
+  function soundOfCarriers(time, p, playing) {
     // Both sound and light are driven by the *other* machines. At the
     // projector, moving the western lantern slide changes the sprocket rate.
     const i = stations.findIndex((x) => Math.abs(p.x - x) < 4.3 && p.z > 25 && p.z < 34)
-    const site = i >= 0 ? i : state.ready && Math.hypot(p.x - receiver.x, p.z - receiver.z) < 6 ? 3 : -1
-    if (site !== lastSite) {
+    const pickup = state.ready && Math.hypot(p.x - receiver.x, p.z - receiver.z) < 6
+    const site = !playing ? -1 : i >= 0 ? i : pickup ? 3 : -1
+    // Turning the local dial operates the latch. The transport takes its
+    // tempo from the other shops and keeps going until registration.
+    if (site !== lastSite || lastReady !== state.ready) {
+      sound.fadeCue('transport')
       nextSound = time + 0.31
       lastSite = site
+      lastReady = state.ready
     }
     if (site < 0 || time < nextSound) return
     const position = site === 3 ? receiver.toArray() : [stations[i], 1.64, desk]
-    const d = Math.hypot(p.x - position[0], p.z - position[2])
-    const volume = 0.23 / (1 + 0.15 * d * d)
     if (state.ready) {
-      play('chime', position, 0.72, volume)
+      play('chime', position, 0.72, 0.23, 'transport')
       nextSound = time + 5
     } else {
       const remote = state.positions[(i + 1) % 3]
       const interval = state.positions[(i + 2) % 3]
       // A running projector, rustling paper and the escapement of the timer.
-      play(['furin', 'tick', 'gears'][i], position, 1 + 0.16 * remote, volume * 0.73)
+      play(['furin', 'tick', 'gears'][i], position, 1 + 0.16 * remote, 0.168, 'transport')
       nextSound = time + [6.2, 1.4, 5.8][i] * (1 + 0.13 * interval)
     }
   }
@@ -84,7 +87,7 @@ export function doubleExposure(tools, sound) {
     state.eject += dt
     if (state.mapOpen && camera.position.distanceToSquared(receiver) > 16) state.mapOpen = false
     const playing = p.started && !p.locked && !story.cut
-    if (playing) soundOfCarriers(time, p)
+    soundOfCarriers(time, p, playing)
     let target = -1,
       side = 1
     if (playing) {
@@ -122,7 +125,7 @@ export function doubleExposure(tools, sound) {
     if (target === 3) {
       if (!state.ready) {
         state.mapOpen = !state.mapOpen
-        play('tick', receiver.toArray(), 0.74, 0.29)
+        play('tick', receiver.toArray(), 0.74, 0.29, 'latch')
         return
       }
       state.copies++
@@ -133,7 +136,7 @@ export function doubleExposure(tools, sound) {
       play('latch', receiver.toArray(), 0.67, 0.34)
       play('cloche', receiver.toArray(), 0.59, 0.19)
     } else {
-      adjust(target, side, time)
+      adjust(target, side)
     }
   }
   return state

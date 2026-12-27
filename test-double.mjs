@@ -14,6 +14,52 @@ try {
   await manualFrames(page)
   await page.goto(process.argv[2] || 'http://localhost:5173/')
   await page.waitForFunction(() => window.studio && window.nextFrame, null, { timeout: 180000 })
+  // Mix a real projector clip on the audio clock. Verify that its ongoing
+  // signal moves to the doorway, loses treble and dies away on exit.
+  const transport = await page.evaluate(async () => {
+    const { asset } = await import('/src/assets.js')
+    const Soundscape = studio.sound.constructor
+    const rate = 48000
+    const mix = new OfflineAudioContext(2, 3 * rate, rate)
+    const response = await fetch(asset('sfx/gears.mp3'))
+    const buffer = await mix.decodeAudioData(await response.arrayBuffer())
+    const sound = new Soundscape()
+    sound.setup(mix)
+    sound.buffers.set('gears', buffer)
+    Object.defineProperty(mix, 'state', { get: () => 'running' })
+    const position = [76, 1.64, 26.8]
+    sound.update(0, 76, 1.56, 28.28, 0, 1, ['eastPrint', 76, 30.45, 3.6, 5.3])
+    sound.oneShot('gears', { position, volume: 0.168, rate: 0.68, cue: 'transport' })
+    const voice = sound.cues.get('transport')
+    const sample = () => [voice.gain.gain.value, voice.tone.frequency.value, voice.pan.positionZ.value]
+    const first = mix.suspend(0.82)
+    const done = mix.startRendering()
+    await first
+    const close = sample()
+    sound.update(0.025, 76, 1.56, 33.7, 0, 0, null)
+    const second = mix.suspend(1.7)
+    await mix.resume()
+    await second
+    const sidewalk = sample()
+    sound.fadeCue('transport')
+    await mix.resume()
+    const track = await done
+    function peak(start, end) {
+      let max = 0
+      for (let c = 0; c < 2; c++) {
+        const channel = track.getChannelData(c)
+        for (let i = Math.floor(start * rate); i < end * rate; i++) max = Math.max(max, Math.abs(channel[i]))
+      }
+      return max
+    }
+    return { close, sidewalk, playing: peak(0.05, 0.78), tail: peak(2.6, 3), live: sound.cues.size }
+  })
+  const { close, sidewalk, playing, tail, live } = transport
+  assert.ok(close[0] > 0.1 && sidewalk[0] < close[0] / 10)
+  assert.ok(close[1] > 12000 && sidewalk[1] < 2500)
+  assert.ok(Math.abs(close[2] - 26.8) < 0.02 && Math.abs(sidewalk[2] - 30.45) < 0.02)
+  assert.ok(playing > 0.001 && tail < 0.00001 && live === 0)
+  console.log('Projector transport', transport)
   await page.tap('canvas', { position: { x: 550, y: 200 } })
   await page.waitForFunction(() => studio.sound.buffers.size === 19)
   const result = await page.evaluate(() => {
@@ -22,8 +68,10 @@ try {
     const frames = {},
       events = [],
       steps = []
+    const play = sound.oneShot.bind(sound)
     sound.oneShot = (name, options) => {
       events.push([name, options.rate, options.position])
+      if (options.cue) return play(name, options)
     }
     sound.step = (surface) => steps.push(surface)
     const tick = 0.025
@@ -107,12 +155,25 @@ try {
     frame('projector')
     const eastSound = () => events.findLast(([name, , pos]) => name === 'gears' && pos?.[0] === 76)?.[1]
     const before = eastSound()
+    const gears = () => events.filter(([name, , pos]) => name === 'gears' && pos?.[0] === 76).length
+    const initial = gears()
+    // Four complete cycles over ten seconds. The 10 s sample plays for
+    // almost 15 s at the initial rate. Local clicks must not restart it.
+    for (let i = 0; i < 20; i++) {
+      shoot(i % 2 === 1)
+      advance(17)
+    }
+    check([-2, 0, 2])
+    if (gears() - initial > 2 || !sound.cues.has('transport') || sound.cues.size > 3)
+      throw Error('Layered projector voices')
     shoot()
     check([-2, 0, -2])
     shoot()
     shoot()
     check([-2, 0, 0])
     walk(76, 33.4)
+    walk(66, 33.4)
+    if (sound.cues.has('transport')) throw Error('Projector followed the player down the street')
     walk(-87, 33.4)
     look(-87, 1.38, 29.8)
     frame('west')
