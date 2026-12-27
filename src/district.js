@@ -39,7 +39,8 @@ export function district({
     const shade = concrete[style % 6],
       face = z > 0 ? -1 : 1,
       y = z + face * d * 0.5
-    box(x, h / 2, z, w, h, d, shade)
+    const body = box(x, h / 2, z, w, h, d, shade)
+    if (z === 49) body.userData.arcade = true
     box(x + w * 0.21, h + 0.75, z, w * 0.36, 1.5, d * 0.44, steel)
     if (style % 3 === 0) post(x + w * 0.18, h + 2.8, z, 0.068, 5, steel)
     if (style % 3 === 1 && z !== 49) {
@@ -49,11 +50,14 @@ export function district({
       }
     } else {
       for (let k = 1; k < h - 1.3; k += 3.13) {
-        box(x, k + 0.58, y, w * 0.96, 1.57, 0.14, coolGlass)
+        const ribbon = box(x, k + 0.58, y, w * 0.96, 1.57, 0.14, coolGlass)
+        if (z === 49 && k > 1) ribbon.userData.offices = (style + Math.floor(k / 3)) % 4
         if (style % 2 === 0) box(x, k - 0.32, y, w, 0.18, 0.68, tile)
         for (let j = 0; j < Math.floor(w / 2); j++) {
-          if (random() < 0.15)
-            box(x - w / 2 + j * 2 + 1, k + 0.58, y + face * 0.08, 1.68, 1.28, 0.051, lightGlass)
+          if (random() < 0.15) {
+            const lit = box(x - w / 2 + j * 2 + 1, k + 0.58, y + face * 0.08, 1.68, 1.28, 0.051, lightGlass)
+            if (z === 49 && k > 1) lit.userData.offices = -1
+          }
         }
       }
       for (let a = -w / 2 + 0.2; a <= w / 2; a += 2) box(x + a, h * 0.5, y, 0.16, h, 0.22, shade)
@@ -96,8 +100,9 @@ export function district({
       block(x + s * 4, z, 8, w)
       block(x - s * 0.53, z, 1.22, 2.24)
       block(x - s * 2.9, z + w * 0.29, 0.29, 0.37 * w)
-      box(x + s * 4, h * 0.5, z, 8, h, w, shade)
+      const house = box(x + s * 4, h * 0.5, z, 8, h, w, shade)
       const floors = h > 10 ? 3 : 2
+      house.userData.tenement = { s, floors }
       for (let k = 0; k < floors; k++) {
         const b = k * 3.24
         box(x, b + 3.14, z, 1.52, 0.16, w + 0.21, steel)
@@ -156,7 +161,7 @@ export function district({
       if (j === 4 || crossesTransit(z, 3.85)) continue
       box(x, h / 2, z, 13, h, 7.7, concrete[j % 4])
       for (let k = 0; k < h - 3; k += 6)
-        panel(x - s * 6.51, k + 3, z, 7.64, 5.94, upper[(j + 2) % 6], (-s * pi) / 2)
+        panel(x - s * 6.59, k + 3, z, 7.64, 5.94, upper[(j + 2) % 6], (-s * pi) / 2)
     }
   }
   // Lattice communications tower above the far bank.
@@ -600,6 +605,12 @@ export function district({
       // A second row fills the alleys and is set back from the parapet.
       const high = 17 + (((i + 3) * 7) % 12)
       at(17, high * 0.5, 1, 7, high, 10.28, granite)
+      for (let j = 0; j < high - 2; j += 5.95) {
+        const height = Math.min(5.94, high - j)
+        panel(s * (face + 13.39), j + height / 2, z + 1, 10.19, height, upper[(i + 3) % 6], (-s * pi) / 2)
+      }
+      at(17, high + 0.86, 2.1, 3.16, 1.72, 4.29, steel)
+      if (i % 2) post(s * (face + 15.8), high + 3.28, z, 0.073, 6.56, steel)
     }
   }
   // The crossings terminate at the boarding pavement.
@@ -630,6 +641,7 @@ export function district({
   const direction = label('隅田川 →', '#1d5066', '#ffffff', 0.34, false)
   box(14, 4.64, 22, 2.2, 0.74, 0.1, steel)
   panel(14, 4.64, 21.944, 2.1, 0.66, direction, pi)
+  panel(14, 4.64, 22.056, 2.1, 0.66, label('← 松風商店街', '#164d6b', '#edf9ed', 0.22, false))
   // A low roofed excursion boat moves across the reflected skyline.
   const ferry = new T.Group()
   const part = (x, y, z, w, h, d, m) => box(x, y, z, w, h, d, m, 0, ferry)

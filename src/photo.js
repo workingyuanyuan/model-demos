@@ -398,4 +398,42 @@ export async function photoShop({ scene, block }) {
             panel(film, x, y, -0.364, 0.1, 0.074)
           }
     }
+  // From the crossing this is the first wall to come into view.
+  for (const s of [-1, 1]) {
+    const x = s * (w / 2 + 0.066)
+    box(dark, s * (w / 2 + 0.012), 0.143, -d / 2, 0.035, 0.286, d)
+    mesh(round, dark, x, 1.842, -0.48, 0.046, 3.437, 0.046)
+    for (const y of [0.217, 1.643, 3.161]) {
+      mesh(round, steel, x, y, -0.48, 0.053, 0.033, 0.053)
+      box(steel, x - s * 0.042, y, -0.48, 0.068, 0.039, 0.033)
+    }
+    mesh(round, dark, x, 0.115, -0.441, 0.047, 0.115, 0.047).rotation.x = 0.816
+    box(dark, x, 3.509, -0.205, 0.094, 0.097, 0.632)
+    box(dark, x - s * 0.018, 1.619, -4.12, 0.105, 0.456, 0.323)
+    box(steel, x + s * 0.038, 1.62, -4.12, 0.023, 0.428, 0.31)
+    box(black, x + s * 0.052, 1.7, -4.12, 0.01, 0.093, 0.174)
+    panel(
+      card('#efe5cd', '#17393c', '点 検 済', '24  •  06'),
+      x + s * 0.053,
+      1.488,
+      -4.12,
+      0.099,
+      0.052,
+      (s * pi) / 2,
+    )
+    for (const z of [-4.05, -4.177]) {
+      mesh(round, dark, x - s * 0.029, 2.72, z, 0.015, 1.76, 0.015)
+      for (const y of [2.16, 3.371]) box(steel, x - s * 0.04, y, z, 0.071, 0.02, 0.056)
+    }
+  }
+  box(cyan, -3.621, 1.84, -2.05, 0.057, 0.705, 1.652)
+  panel(
+    card('#e5dac1', '#164345', '証明写真 →', 'フィルム現像・受付'),
+    -3.651,
+    1.84,
+    -2.05,
+    1.61,
+    0.66,
+    -pi / 2,
+  )
 }

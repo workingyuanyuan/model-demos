@@ -1,3 +1,4 @@
+import { avenue } from './avenue'
 import { florist } from './florist'
 import * as T from 'three'
 import { canvasTexture } from './canvas'
@@ -256,7 +257,15 @@ function printShop({ upper, mat, add }, rand) {
     mesh.geometry = wide ? tile.pair : tile.box
     mesh.material = lit ? warm : glass
   }
-  return { card, curtain, uv, paper, menus, hems, towels, plates }
+  function office(mesh) {
+    const slot = mesh.userData.offices
+    if (slot < 0) return curtain(mesh, true)
+    const pane = windows[slot]
+    pane.band ??= uv(new T.BoxGeometry(), { ...pane, h: 276, w: pane.w * 5 })
+    mesh.geometry = pane.band
+    mesh.material = glass
+  }
+  return { card, curtain, office, uv, paper, menus, hems, towels, plates }
 }
 
 const pi = Math.PI
@@ -565,47 +574,5 @@ export function neighborhood(tools) {
   shoppingStreet(shared, rand)
   publicWorks(shared)
   florist(shared, stock)
-  // The opposite kerb is eye level from the repair bench. Dress the blank
-  // bays inside the arcade, leaving its columns and bus clearances intact.
-  const tenants = [
-    '小川青果',
-    '薬　局',
-    '文具・印刷',
-    '靴修理',
-    'さくらクリーニング',
-    '自家焙煎　珈琲',
-    '花の店',
-    'そば処',
-    '自転車',
-  ]
-  const colours = [0x526349, 0x61423a, 0x314751]
-  const fascia = colours.map((c) => tools.mat(c))
-  for (const o of stock) {
-    const { x, z } = o.position
-    if (z === 44.12 && Math.abs(x) < 103 && o.scale.y === 2.54) {
-      shared.curtain(o, Math.cos(x * 7) > 0.1)
-      tools.box(x, 1.03, 44.023, 1.667, 0.042, 0.06, tools.steel)
-      tools.box(x, 0.25, 44.022, 1.667, 0.46, 0.06, tools.dark)
-      if (Math.abs(x % 10) < 0.1) {
-        for (const s of sides) tools.box(x + s * 0.058, 1.13, 43.949, 0.026, 0.52, 0.07, tools.cream)
-      }
-    }
-    if (z === 43.72 && o.scale.y === 0.34 && Math.abs(x) < 45) {
-      const i = Math.round(x / 10) + 4
-      tools.box(x, 3.09, 42.68, 9.82, 0.639, 0.167, fascia[i % 3])
-      tools.panel(
-        x,
-        3.09,
-        42.58,
-        3.93,
-        0.572,
-        tools.label(tenants[i], ['#354c37', '#713122', '#25424a'][i % 3], '#f5e9cc', 0.51, false),
-        pi,
-      )
-      for (let j = -2; j <= 2; j++) {
-        tools.box(x + 1.81 * j, 2.89, 43.48, 1.784, 0.53, 1.12, fascia[i % 3]).rotation.x = 0.32
-        tools.box(x + 1.81 * j, 2.65, 42.98, 1.789, 0.14, 0.081, tools.cream)
-      }
-    }
-  }
+  avenue(shared, stock)
 }
