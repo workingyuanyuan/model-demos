@@ -2,6 +2,8 @@
 
 用來測試 AI 模型能力的網頁 demo，全部放在這個 repo，一件一個資料夾。
 
+本庫視同封存，跨專案維護時請跳過，不開 PR 或 issue，只有擁有者點名修改某件作品或要求加入新 demo 時才動手。
+
 合集首頁：<https://yuanaruru.com/model-demos/>
 
 <!-- DEMOS:START -->
