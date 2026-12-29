@@ -95,9 +95,6 @@ function clockTone(context, tick) {
   return buffer
 }
 
-const SILENCE_EPS = 1e-4
-const ROOM_DECAY = 1.1
-
 const targets = new WeakMap()
 function smooth(param, value, now, seconds = 0.12) {
   // Most positions and filter cutoffs are constant outdoors. Do not enqueue
@@ -197,52 +194,25 @@ export class Soundscape {
     this.roomSend.gain.value = 0
     this.roomTone = context.createBiquadFilter()
     this.roomTone.Q.value = -3
+    this.roomSend.connect(this.roomTone)
     const reverb = context.createConvolver()
     reverb.buffer = roomImpulse(context)
     this.tail = context.createGain()
-    this.roomTone.connect(reverb).connect(this.tail)
+    this.roomTone.connect(reverb).connect(this.tail).connect(this.master)
     this.returns = Array.from({ length: 5 }, () => {
       const echo = context.createDelay(0.1)
       const level = context.createGain()
       const stereo = context.createStereoPanner()
       level.gain.value = 0
-      this.roomTone.connect(echo).connect(level).connect(stereo)
+      this.roomTone.connect(echo).connect(level).connect(stereo).connect(this.master)
       return { echo, level, stereo }
     })
-    this.roomConnected = false
-    this.roomSilentSince = -Infinity
-  }
-
-  connectRoom() {
-    if (this.roomConnected) return
-    this.roomConnected = true
-    this.roomSend.connect(this.roomTone)
-    this.tail.connect(this.master)
-    for (const { stereo } of this.returns) stereo.connect(this.master)
-  }
-
-  disconnectRoom() {
-    if (!this.roomConnected) return
-    this.roomConnected = false
-    this.roomSend.disconnect(this.roomTone)
-    this.tail.disconnect(this.master)
-    for (const { stereo } of this.returns) stereo.disconnect(this.master)
   }
 
   updateRoom(yaw, now) {
     const field = this.field
-    const send = field?.inside ?? 0
-    if (send > SILENCE_EPS) {
-      this.roomSilentSince = Infinity
-      this.connectRoom()
-      smooth(this.roomSend.gain, send, now, 0.045)
-    } else {
-      if (!this.roomConnected) return
-      smooth(this.roomSend.gain, 0, now, 0.045)
-      if (this.roomSilentSince === Infinity) this.roomSilentSince = now
-      if (now - this.roomSilentSince >= ROOM_DECAY) this.disconnectRoom()
-      return
-    }
+    smooth(this.roomSend.gain, field?.inside ?? 0, now, 0.045)
+    if (!field) return
     smooth(this.roomTone.frequency, 6300 * field.reflectivity, now)
     smooth(this.tail.gain, 0.29 * field.reflectivity, now)
     firstReturns(field, yaw).forEach(({ delay, pan, gain }, i) => {
@@ -255,61 +225,27 @@ export class Soundscape {
 
   // Filter before binaural spatialisation. Each persistent emitter keeps
   // its existing panner when the listener moves behind a solid wall.
-  emitter(x, y, z, connect = true) {
+  emitter(x, y, z) {
     const gain = this.ctx.createGain()
     gain.gain.value = 0
     const tone = this.ctx.createBiquadFilter()
     tone.Q.value = -3
     tone.frequency.value = 16000
-    const pan = this.spatial(x, y, z, connect ? this.outdoor : null)
+    const pan = this.spatial(x, y, z, this.outdoor)
     gain.connect(tone).connect(pan)
-    if (connect) pan.connect(this.roomSend)
-    return { gain, tone, pan, connected: connect, silentSince: connect ? Infinity : -Infinity }
-  }
-
-  connectEmitter(emitter) {
-    if (emitter.connected) return
-    emitter.connected = true
-    emitter.pan.connect(this.outdoor)
-    emitter.pan.connect(this.roomSend)
-  }
-
-  disconnectEmitter(emitter) {
-    if (!emitter.connected) return
-    emitter.connected = false
-    emitter.pan.disconnect()
+    pan.connect(this.roomSend)
+    return { gain, tone, pan }
   }
 
   route(emitter, x, y, z, volume, now, cutoff = 16000) {
     const { gain, tone, pan } = emitter
     const local = this.field && emitter.shop === this.field.id
     const path = viaDoor(local ? null : this.field, x, y, z)
-    const level = volume * path.gain
-    if (level > SILENCE_EPS) {
-      emitter.silentSince = Infinity
-      if (!emitter.connected) {
-        const freq = Math.min(cutoff, path.cutoff)
-        pan.positionX.setValueAtTime(path.x, now)
-        pan.positionY.setValueAtTime(path.y, now)
-        pan.positionZ.setValueAtTime(path.z, now)
-        tone.frequency.setValueAtTime(freq, now)
-        targets.set(pan.positionX, path.x)
-        targets.set(pan.positionY, path.y)
-        targets.set(pan.positionZ, path.z)
-        targets.set(tone.frequency, freq)
-        this.connectEmitter(emitter)
-      } else {
-        smooth(pan.positionX, path.x, now, 0.025)
-        smooth(pan.positionY, path.y, now, 0.025)
-        smooth(pan.positionZ, path.z, now, 0.025)
-        smooth(tone.frequency, Math.min(cutoff, path.cutoff), now, 0.055)
-      }
-      smooth(gain.gain, level, now, 0.05)
-    } else if (emitter.connected) {
-      smooth(gain.gain, 0, now, 0.05)
-      if (emitter.silentSince === Infinity) emitter.silentSince = now
-      if (now - emitter.silentSince >= 0.55) this.disconnectEmitter(emitter)
-    }
+    smooth(pan.positionX, path.x, now, 0.025)
+    smooth(pan.positionY, path.y, now, 0.025)
+    smooth(pan.positionZ, path.z, now, 0.025)
+    smooth(tone.frequency, Math.min(cutoff, path.cutoff), now, 0.055)
+    smooth(gain.gain, volume * path.gain, now, 0.05)
   }
 
   spatial(x, y, z, destination) {
@@ -319,7 +255,7 @@ export class Soundscape {
     pan.positionX.value = x
     pan.positionY.value = y
     pan.positionZ.value = z
-    if (destination) pan.connect(destination)
+    pan.connect(destination)
     return pan
   }
 
@@ -340,40 +276,29 @@ export class Soundscape {
       const [frequency, height, level, centre] = vehicles[name]
       let voice = this.engines.get(name)
       if (!voice) {
-        const emitter = this.emitter(position.x, height, position.z, false)
+        const emitter = this.emitter(position.x, height, position.z)
         const engine = ctx.createOscillator()
         engine.type = 'triangle'
         engine.frequency.value = frequency
         engine.connect(emitter.gain)
         engine.start()
+        const hiss = ctx.createBufferSource()
+        hiss.buffer = this.spray
+        hiss.loop = true
         const filter = ctx.createBiquadFilter()
         filter.type = 'bandpass'
         filter.frequency.value = centre
         filter.Q.value = 0.51
-        filter.connect(emitter.gain)
-        voice = { ...emitter, engine, filter, hiss: null, sprayOffset: this.engines.size * 0.637 }
+        hiss.connect(filter).connect(emitter.gain)
+        hiss.start(0, this.engines.size * 0.637)
+        voice = { ...emitter, engine, filter }
         this.engines.set(name, voice)
       }
       const { d, offset, pitch } = passingSource(position.x - x, height - y, position.z - z, speed)
       const volume = (level * Math.max(0, 1 - d / 76) ** 2) / (1 + d / 13)
-      if (volume > SILENCE_EPS || voice.connected) {
-        if (volume > SILENCE_EPS && !voice.hiss) {
-          const hiss = ctx.createBufferSource()
-          hiss.buffer = this.spray
-          hiss.loop = true
-          hiss.connect(voice.filter)
-          hiss.start(now, (voice.sprayOffset + now) % this.spray.duration)
-          voice.hiss = hiss
-        }
-        smooth(voice.engine.frequency, frequency * pitch, now)
-        smooth(voice.filter.frequency, (centre + 900 / (1 + d / 9)) * pitch, now)
-        this.route(voice, x + offset, height, position.z, volume, now)
-        if (!voice.connected && voice.hiss) {
-          voice.hiss.stop()
-          voice.hiss.disconnect()
-          voice.hiss = null
-        }
-      }
+      smooth(voice.engine.frequency, frequency * pitch, now)
+      smooth(voice.filter.frequency, (centre + 900 / (1 + d / 9)) * pitch, now)
+      this.route(voice, x + offset, height, position.z, volume, now)
     }
   }
 
@@ -387,7 +312,7 @@ export class Soundscape {
       source.buffer = loop
       source.loop = true
       const outlet = spec.shop && lots.find(([id]) => id === spec.shop)
-      const emitter = spec.position ? this.emitter(...spec.position, false) : null
+      const emitter = spec.position ? this.emitter(...spec.position) : null
       if (emitter) {
         source.connect(emitter.gain)
       } else {
@@ -395,7 +320,7 @@ export class Soundscape {
         // copy of the same loop through the opening when indoors.
         this.bed = this.ctx.createGain()
         this.bed.gain.value = 0
-        this.door = this.emitter(0, 1.45, 0, false)
+        this.door = this.emitter(0, 1.45, 0)
         source.connect(this.bed).connect(this.outdoor)
         source.connect(this.door.gain)
       }
@@ -442,16 +367,8 @@ export class Soundscape {
   update(dt, x, y, z, yaw, inside, room) {
     this.elapsed += dt
     this.inside = Math.min(1, Math.max(0, inside))
-    const hasPrevious = this.previousPosition !== null
-    const prevX = hasPrevious ? this.previousPosition.x : 0
-    const prevZ = hasPrevious ? this.previousPosition.z : 0
-    if (hasPrevious) {
-      this.previousPosition.x = x
-      this.previousPosition.y = y
-      this.previousPosition.z = z
-    } else {
-      this.previousPosition = { x, y, z }
-    }
+    const previous = this.previousPosition
+    this.previousPosition = { x, y, z }
     if (!this.ctx || this.ctx.state !== 'running') return
 
     const now = this.ctx.currentTime
@@ -474,11 +391,7 @@ export class Soundscape {
             const { frontX, frontZ, inward } = this.field
             const spill = (volume * 0.61 * this.inside) / (1 + Math.hypot(x - frontX, z - frontZ) / 3)
             this.route(this.door, frontX, 1.45, frontZ, spill, now, 9500 / (1 + inward * 0.55))
-          } else if (this.door.connected) {
-            smooth(this.door.gain.gain, 0, now)
-            if (this.door.silentSince === Infinity) this.door.silentSince = now
-            if (now - this.door.silentSince >= 1.2) this.disconnectEmitter(this.door)
-          }
+          } else smooth(this.door.gain.gain, 0, now)
           continue
         }
         const [sx, sy, sz] = position
@@ -491,9 +404,9 @@ export class Soundscape {
     }
     for (const voice of this.cues.values()) this.followCue(voice, x, z, now)
 
-    if (hasPrevious && prevX < DOOR_X !== x < DOOR_X) {
-      const fraction = (DOOR_X - prevX) / (x - prevX)
-      const crossedZ = prevZ + fraction * (z - prevZ)
+    if (previous && previous.x < DOOR_X !== x < DOOR_X) {
+      const fraction = (DOOR_X - previous.x) / (x - previous.x)
+      const crossedZ = previous.z + fraction * (z - previous.z)
       if (Math.abs(crossedZ - DOOR_Z) < 1 && now - this.lastBell > 0.65) {
         this.oneShot('bell', { position: [DOOR_X, 2.26, DOOR_Z], volume: 0.22, room: true })
         this.lastBell = now
@@ -544,10 +457,9 @@ export class Soundscape {
     const source = this.ctx.createBufferSource()
     source.buffer = buffer
     source.playbackRate.value = rate
-    let gain, tone, pan, emitterObj
+    let gain, tone, pan
     if ((name === 'rail' || cue) && position) {
-      emitterObj = this.emitter(...position)
-      ;({ gain, tone, pan } = emitterObj)
+      ;({ gain, tone, pan } = this.emitter(...position))
     } else {
       gain = this.ctx.createGain()
       if (position) {
@@ -574,7 +486,7 @@ export class Soundscape {
     if (cue && position) {
       this.fadeCue(cue)
       const outlet = roomAt(position[0], position[2])
-      const voice = { ...emitterObj, source, position, volume, outlet, shop: outlet?.[0] }
+      const voice = { source, gain, tone, pan, position, volume, outlet, shop: outlet?.[0] }
       this.cues.set(cue, voice)
       const ear = this.previousPosition
       if (ear) {
@@ -585,14 +497,13 @@ export class Soundscape {
     }
     source.onended = () => {
       if (cue && this.cues.get(cue)?.source === source) this.cues.delete(cue)
-      if (name === 'rail' && this.train?.source === source) this.train = null
       source.disconnect()
       gain.disconnect()
       tone?.disconnect()
       pan.disconnect()
     }
     source.start(0, offset)
-    return emitterObj ? { ...emitterObj, source } : { source, gain, tone, pan }
+    return { gain, tone, pan }
   }
 
   // Short individual impacts from the existing gutter recording. The
@@ -604,12 +515,11 @@ export class Soundscape {
     if (!ear || !clip || ctx?.state !== 'running') return
     const path = viaDoor(this.field, x, 0.055, z)
     const d = Math.hypot(x - ear.x, 0.055 - ear.y, z - ear.z)
-    const level = (0.52 * path.gain * Math.max(0, 1 - d / 9)) / (1 + 0.28 * d * d)
-    if (level <= SILENCE_EPS) return
     const at = ctx.currentTime + d / SOUND_SPEED
     const { gain, tone, pan } = this.emitter(path.x, path.y, path.z)
     const source = ctx.createBufferSource()
     source.buffer = clip
+    const level = (0.52 * path.gain * Math.max(0, 1 - d / 9)) / (1 + 0.28 * d * d)
     tone.frequency.value = path.cutoff
     gain.gain.setValueAtTime(0, at)
     gain.gain.linearRampToValueAtTime(level, at + 0.007)
@@ -646,6 +556,7 @@ export class Soundscape {
   }
 
   suspend() {
-    if (this.ctx?.state === 'running') return this.ctx.suspend()
+    // A pending resume can still report "suspended" on the main thread.
+    if (this.ctx && this.ctx.state !== 'closed') return this.ctx.suspend()
   }
 }

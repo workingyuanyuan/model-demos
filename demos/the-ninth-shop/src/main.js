@@ -138,11 +138,10 @@ async function run() {
     adapt = 1
   renderer.shadowMap.needsUpdate = true
   let trainCast = false,
-    rafId = 0,
-    paused = false
+    rafId = null
   const draw = (now) => {
-    rafId = 0
-    if (paused) return
+    rafId = null
+    if (document.hidden) return
     const dt = Math.min(0.1, (now - last) * 0.001)
     last = now
     time += dt
@@ -212,30 +211,23 @@ async function run() {
       if (!double.exposed) double.expose(screen)
     }
     showHint(player, story, double)
-    if (!paused) rafId = requestAnimationFrame(draw)
+    rafId = requestAnimationFrame(draw)
   }
   const syncVisibility = () => {
     if (document.hidden) {
-      paused = true
-      if (rafId) {
-        cancelAnimationFrame(rafId)
-        rafId = 0
-      }
-      sound.suspend()
-    } else if (paused) {
-      paused = false
+      if (rafId !== null) cancelAnimationFrame(rafId)
+      rafId = null
+    } else if (rafId === null) {
       last = performance.now()
-      if (!rafId) rafId = requestAnimationFrame(draw)
-      if (player.started) sound.start()
+      rafId = requestAnimationFrame(draw)
     }
   }
   await stage(85, '準備繪製街景')
   await renderer.compileAsync(scene, camera)
   await stage(94, '繪製第一幀')
+  document.addEventListener('visibilitychange', syncVisibility)
   last = performance.now()
   draw(last)
-  document.addEventListener('visibilitychange', syncVisibility)
-  if (document.hidden) syncVisibility()
   await stage(100, '載入完成')
   $('#load').remove()
   if (import.meta.env.DEV)
