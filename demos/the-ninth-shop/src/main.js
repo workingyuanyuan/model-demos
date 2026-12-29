@@ -80,7 +80,7 @@ async function run() {
   )
   progress(75, '載入天空與表面紋理')
   const traffic = transit()
-  scene.add(train, city.ferry, traffic.root, ...mirrors)
+  scene.add(train, city.ferry, traffic.root, ...mirrors.meshes)
   const jar = { value: false }
   const key = await light(scene, probes, low, jar)
   scene.add(key.target)
@@ -133,6 +133,12 @@ async function run() {
   const showHint = guide()
   const frustum = new T.Frustum()
   const projection = new T.Matrix4()
+  const shadowCam = new T.PerspectiveCamera(1, 1, 0.05, 0.1)
+  shadowCam.position.set(0, -10000, 0)
+  shadowCam.lookAt(0, -10001, 0)
+  shadowCam.updateMatrixWorld()
+  shadowCam.userData.shadowOnly = true
+  const sky = scene.children.find((o) => o.isMesh && !o.frustumCulled)
   let last = performance.now(),
     time = 0,
     adapt = 1
@@ -179,20 +185,28 @@ async function run() {
     } else {
       camera.layers.disable(2)
       camera.layers.disable(3)
+      if (renderer.shadowMap.needsUpdate) {
+        const hidden = enclosure.hide()
+        if (sky) sky.visible = false
+        renderer.autoClear = false
+        renderer.setRenderTarget(null)
+        renderer.render(scene, shadowCam)
+        renderer.autoClear = true
+        if (sky) sky.visible = true
+        for (const o of hidden) o.visible = true
+      }
       const room = solids.interior(camera)
+      frustum.setFromProjectionMatrix(
+        projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+      )
       // A solid shop floor hides the street reflector behind the player.
-      // Shadow updates still need a full pass, even when looking inward.
-      const outside =
-        !room ||
-        renderer.shadowMap.needsUpdate ||
-        frustum
-          .setFromProjectionMatrix(
-            projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
-          )
-          .intersectsBox(room.opening)
-      ground.reflect(renderer, camera, time, outside)
+      const outside = !room || frustum.intersectsBox(room.opening)
+      ground.reflect(renderer, camera, time, outside && frustum.intersectsBox(ground.bounds))
       if (outside) windows(renderer, camera, room)
-      if (Math.abs(player.z - 15.5) < 4.3 && player.x < -3.4 && player.x > -12.3) camera.layers.enable(2)
+      if (Math.abs(player.z - 15.5) < 4.3 && player.x < -3.4 && player.x > -12.3) {
+        mirrors.render(renderer, camera, frustum)
+        camera.layers.enable(2)
+      }
       renderer.setRenderTarget(target)
       renderer.render(scene, camera)
     }
