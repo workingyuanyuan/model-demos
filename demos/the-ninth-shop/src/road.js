@@ -2,7 +2,7 @@ import { eaves } from './eaves'
 import { repairs } from './paving'
 import { outdoor } from './light'
 import { machines } from './layout'
-import { asset } from './assets'
+import { loadTexture } from './assets'
 import * as T from 'three'
 // CPU and shader sample the same periodic wetness field.
 function heights() {
@@ -86,11 +86,10 @@ export function puddle(x, z) {
     wet.image.data[i + j * 1024] > (court ? 158 : 125)
   )
 }
-export async function road(scene, target, ferry, probes, drains, lamps) {
-  const asphalt = await new T.TextureLoader().loadAsync(asset('asphalt.webp'))
+export async function road(scene, target, ferry, probes, drains, lamps, repair = repairs()) {
+  const asphalt = await loadTexture('asphalt.webp')
   asphalt.wrapS = asphalt.wrapT = T.RepeatWrapping
   asphalt.anisotropy = 8
-  const repair = repairs()
   const matrix = new T.Matrix4(),
     time = { value: 0 },
     runoff = { value: 0 },

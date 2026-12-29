@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { canvasTexture } from './canvas'
-import { asset } from './assets'
+import { loadTexture } from './assets'
 
 // Street coordinates are in metres. The shop datum is the middle of the open door.
 import { darkrooms } from './layout'
@@ -128,7 +128,7 @@ export async function photoShop({ scene, block }) {
   const service = card('#8b2a1e', '#f7eac3', '証明写真', '最短 10 分仕上げ')
   const photos = await Promise.all(
     ['shrine', 'wheel', 'stage'].map(async (name) => {
-      const map = await new T.TextureLoader().loadAsync(asset('film/' + name + '.webp'))
+      const map = await loadTexture('film/' + name + '.webp')
       map.colorSpace = T.SRGBColorSpace
       return paint(map, 0.17)
     }),

@@ -5,7 +5,7 @@ import { produce, books } from './market'
 import { barber, laundry } from './trades'
 import { ramen, izakaya } from './food'
 import { records } from './records'
-import { asset } from './assets'
+import { loadTexture } from './assets'
 import { trees } from './garden'
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -18,7 +18,7 @@ export async function street(scene, block, stage) {
   const random = () => (state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 4294967296
   const [facade, plaster] = await Promise.all(
     ['facade', 'plaster'].map(async (n) => {
-      const t = await new T.TextureLoader().loadAsync(asset(n + '.webp'))
+      const t = await loadTexture(n + '.webp')
       t.colorSpace = T.SRGBColorSpace
       t.anisotropy = 8
       return t

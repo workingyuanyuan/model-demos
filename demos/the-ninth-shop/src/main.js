@@ -18,6 +18,8 @@ import * as T from 'three'
 import { street, batch } from './street'
 import { bake } from './bake'
 import { road, puddle } from './road'
+import { repairs } from './paving'
+import { preloadTextures, assertPreload } from './assets'
 import { light } from './light'
 import { post } from './post'
 import { createHDR } from './hdr'
@@ -33,11 +35,24 @@ function progress(value, label) {
   $('#load-percent').textContent = value + '%'
   if ($('#load-status').textContent !== label) $('#load-status').textContent = label
 }
+const STARTUP_TEXTURES = [
+  'facade.webp',
+  'plaster.webp',
+  'film/shrine.webp',
+  'film/wheel.webp',
+  'film/stage.webp',
+  'sky.webp',
+  'surfaces.webp',
+  'asphalt.webp',
+]
 async function stage(value, label) {
+  assertPreload()
   progress(value, label)
-  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+  await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)))
+  assertPreload()
 }
 async function run() {
+  preloadTextures(STARTUP_TEXTURES)
   await stage(3, '啟動繪圖引擎')
   const renderer = new T.WebGLRenderer({ powerPreference: 'high-performance' })
   if (!renderer.extensions.has('EXT_color_buffer_float')) throw Error('需要支援浮點色彩的 WebGL 2')
@@ -75,29 +90,23 @@ async function run() {
   enclosure(story.stock, () => story.open === 0)
   blocks.push(story.gate)
   await stage(53, '計算日照與陰影')
-  const probes = await bake(scene, contacts, (fraction) =>
+  const bakePromise = bake(scene, contacts, (fraction) =>
     progress(56 + Math.floor(19 * fraction), '計算間接光照'),
   )
-  progress(75, '載入天空與表面紋理')
   const traffic = transit()
   scene.add(train, city.ferry, traffic.root, ...mirrors)
-  const jar = { value: false }
-  const key = await light(scene, probes, low, jar)
-  scene.add(key.target)
   const reflected = new T.WebGLRenderTarget(1, 1, {
     type: T.HalfFloatType,
     generateMipmaps: true,
     minFilter: T.LinearMipmapLinearFilter,
   })
-  progress(80, '準備雨後倒影')
   const runoff = dripLine(scene, sound)
-  const ground = await road(scene, reflected, city.ferry, probes, runoff.centres, traffic.lamps)
+  const repair = repairs()
   const target = new T.WebGLRenderTarget(1, 1, {
     type: T.HalfFloatType,
     samples: low ? 0 : 4,
     depthTexture: new T.DepthTexture(1, 1),
   })
-  const finish = post(renderer, target, key)
   let hdr = null
   function fallback() {
     hdr?.canvas.remove()
@@ -106,8 +115,17 @@ async function run() {
     $('#mode').textContent = 'HDR 光照  ·  SDR 顯示'
   }
   fallback()
-  if (matchMedia('(dynamic-range: high)').matches) {
-    hdr = await createHDR(fallback)
+  const hdrPromise = matchMedia('(dynamic-range: high)').matches ? createHDR(fallback) : null
+  const probes = await bakePromise
+  progress(75, '載入天空與表面紋理')
+  const jar = { value: false }
+  const key = await light(scene, probes, low, jar)
+  scene.add(key.target)
+  progress(80, '準備雨後倒影')
+  const ground = await road(scene, reflected, city.ferry, probes, runoff.centres, traffic.lamps, repair)
+  const finish = post(renderer, target, key)
+  if (hdrPromise) {
+    hdr = await hdrPromise
     if (hdr) {
       document.body.prepend(hdr.canvas)
       screen.style.display = 'none'
