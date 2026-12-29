@@ -80,6 +80,11 @@ body {
 .text-version h2 {
   font-family: var(--display);
 }
+.js .text-version,
+.js .text-version h1,
+.js .text-version h2 {
+  font-family: system-ui, -apple-system, sans-serif;
+}
 .text-version h3,
 .text-version h4 {
   margin-bottom: 0;

@@ -7,13 +7,17 @@ const host = document.getElementById('root')!;
 
 /** Canvas textures (wallpaper, chip labels) draw text once, so wait briefly for the CJK web font. */
 async function fontsReady(): Promise<void> {
-  const load = Promise.all([
-    // Google Fonts serves CJK in unicode-range subsets: request every glyph the canvases draw.
-    document.fonts.load('500 30px "Noto Sans TC"', '11月6日 星期五'),
-    document.fonts.load('600 22px "Noto Sans TC"', '鋰離子電池'),
-    document.fonts.load('600 150px "Noto Sans TC"', '9:41'),
-  ]).then(() => undefined);
-  await Promise.race([load, new Promise<void>((r) => setTimeout(r, 1500))]);
+  try {
+    const load = Promise.all([
+      // Google Fonts serves CJK in unicode-range subsets: request every glyph the canvases draw.
+      document.fonts.load('500 30px "Noto Sans TC"', '11月6日 星期五'),
+      document.fonts.load('600 22px "Noto Sans TC"', '鋰離子電池'),
+      document.fonts.load('600 150px "Noto Sans TC"', '9:41'),
+    ]);
+    await Promise.race([load, new Promise<void>((r) => setTimeout(r, 1500))]);
+  } catch {
+    // Canvas can draw with fallback fonts if the web font fails to load.
+  }
 }
 
 function showLoading(name: string): (fraction: number) => void {
