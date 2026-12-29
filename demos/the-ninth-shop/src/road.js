@@ -10,26 +10,36 @@ function heights() {
     data = new Uint8Array(size * size)
   let seed = 7
   const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
+  const us = new Float64Array(128)
   for (let octave = 0; octave < 7; octave++) {
     const n = 8 << octave,
-      s = size / n
-    const map = Float32Array.from({ length: n * n }, rand)
-    for (let j = 0; j < size; j++)
-      for (let i = 0; i < size; i++) {
-        const x = (i / s) | 0,
-          z = (j / s) | 0,
-          b = (x + 1) % n,
-          c = (z + 1) % n
-        let u = i / s - x,
-          v = j / s - z
-        u *= u * (3 - 2 * u)
-        v *= v * (3 - 2 * v)
-        data[j * size + i] +=
-          ((map[x + z * n] * (1 - u) + map[b + z * n] * u) * (1 - v) +
-            (map[x + c * n] * (1 - u) + map[b + c * n] * u) * v) *
-          112 *
-          0.56 ** octave
+      s = size / n,
+      invS = 1 / s,
+      mask = n - 1,
+      scale = 112 * 0.56 ** octave
+    const map = new Float32Array(n * n)
+    for (let k = 0, len = n * n; k < len; k++) map[k] = rand()
+    for (let k = 0; k < s; k++) {
+      let u = k * invS
+      u *= u * (3 - 2 * u)
+      us[k] = u
+    }
+    for (let j = 0; j < size; j++) {
+      const z = (j * invS) | 0,
+        c = (z + 1) & mask
+      let v = j * invS - z
+      v *= v * (3 - 2 * v)
+      const v1 = 1 - v,
+        zRow = z * n,
+        cRow = c * n
+      let idx = j * size
+      for (let x = 0; x < n; x++) {
+        const b = (x + 1) & mask
+        const a0 = (map[x + zRow] * v1 + map[x + cRow] * v) * scale
+        const da = (map[b + zRow] * v1 + map[b + cRow] * v) * scale - a0
+        for (let k = 0; k < s; k++, idx++) data[idx] += a0 + da * us[k]
       }
+    }
   }
   const t = new T.DataTexture(data, size, size, T.RedFormat)
   t.wrapS = t.wrapT = T.RepeatWrapping

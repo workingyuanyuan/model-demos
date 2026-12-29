@@ -156,7 +156,8 @@ export function ninth(scene, block, sound) {
   const motion = document.querySelector('#motion')
   const state = { phase: 'sleeve', open: 0, elapsed: 0, gate, shop, stock, archive, apparition }
   const view = new T.Vector3()
-  const finale = cabinet()
+  let finale = null
+  const getFinale = () => (finale ??= cabinet())
   let previousYaw = 0,
     swungAt = -10,
     striking = 0,
@@ -254,7 +255,7 @@ export function ninth(scene, block, sound) {
     }
     const t = state.elapsed
     const cut = state.phase === 'sealed' && t >= 4.33
-    if (cut) finale.update(t - 4.33, p.yaw - previousYaw, p.pitch, camera)
+    if (cut) getFinale().update(t - 4.33, p.yaw - previousYaw, p.pitch, camera)
     state.cut = cut
     state.fade =
       dim -
@@ -296,5 +297,7 @@ export function ninth(scene, block, sound) {
       state.runoff = remaining * (state.elapsed - 18)
     }
   }
-  return Object.assign(state, { update, finale })
+  state.update = update
+  Object.defineProperty(state, 'finale', { get: getFinale, enumerable: true })
+  return state
 }
