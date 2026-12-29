@@ -47,7 +47,6 @@ export class App {
   private touchedAnything = false;
   private mobileTab: 'parts' | 'info' | null = null;
   private lastMobileTab: 'parts' | 'info' | null | undefined;
-  private canvasRect: DOMRect | null = null;
   private lastTooltipKey = '';
   private lastCursor = '';
   private tooltipVisible = false;
@@ -87,14 +86,12 @@ export class App {
     this.viewer.hints = new Set(model.parts.filter((p) => this.assembly.canRemove(p.id)).map((p) => p.id));
     this.bindPointer();
     this.bindKeys();
-    const onResize = () => {
-      this.canvasRect = this.stage.renderer.domElement.getBoundingClientRect();
-      this.updateInsets();
-    };
-    new ResizeObserver(onResize).observe(this.el.root);
-    window.addEventListener('resize', onResize);
+    const insetObserver = new ResizeObserver(() => this.updateInsets());
+    for (const el of [this.el.root, this.el.toolbar, this.el.mat, this.el.info]) {
+      insetObserver.observe(el, { box: 'border-box' });
+    }
+    window.addEventListener('resize', () => this.updateInsets());
     this.renderAll();
-    this.updateInsets();
   }
 
   // ---------------------------------------------------------------- DOM
@@ -203,23 +200,22 @@ export class App {
   private setTab(tab: 'parts' | 'info' | null): void {
     this.mobileTab = this.mobileTab === tab ? null : tab;
     this.renderTabs();
+    this.updateInsets();
   }
 
   private renderTabs(): void {
     if (this.lastMobileTab === this.mobileTab) return;
-    const initial = this.lastMobileTab === undefined;
     this.lastMobileTab = this.mobileTab;
     this.el.root.dataset.tab = this.mobileTab ?? '';
     this.el.tabs.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) =>
       b.classList.toggle('active', b.dataset.tab === this.mobileTab),
     );
-    if (!initial && this.isMobile()) this.updateInsets();
   }
 
   private updateInsets(): void {
     const r = this.el.root.getBoundingClientRect();
     const tb = this.el.toolbar.getBoundingClientRect();
-    if (r.width < 960) {
+    if (this.isMobile()) {
       const sheet = this.mobileTab ? (this.el.root.querySelector(`[data-pane="${this.mobileTab}"]`) as HTMLElement) : null;
       const bottom = sheet ? r.bottom - sheet.getBoundingClientRect().top : r.bottom - tb.top;
       this.stage?.setInsets(0, 0, Math.max(0, bottom - 40));
@@ -260,6 +256,7 @@ export class App {
     this.renderInfo();
     this.renderToolbar();
     this.renderTabs();
+    this.updateInsets();
   }
 
   /** Teardown position (1-based, video order) of a removable part. */
@@ -349,7 +346,7 @@ export class App {
     const focusOn = this.viewer.focus === id || this.viewer.inspect === id;
     const canFocus = this.assembly.isInstalled(id) || d.removable;
     const extraOn = d.extra ? this.viewer.extrasOn.has(id) : false;
-    const key = `${id}|${st.kind}|${st.text}|${focusOn ? 1 : 0}|${canFocus ? 1 : 0}|${extraOn ? 1 : 0}`;
+    const key = JSON.stringify([id, st.kind, st.text, focusOn, canFocus, extraOn]);
     if (this.infoKey === key) return;
     this.infoKey = key;
     this.infoShown = id;
@@ -478,6 +475,7 @@ export class App {
     this.viewer.refresh();
     if (flyBack && this.returnPose) this.stage.flyTo(this.returnPose);
     this.returnPose = null;
+    this.renderInfo();
   }
 
   // ---------------------------------------------------------------- actions
@@ -631,10 +629,7 @@ export class App {
     let down: { x: number; y: number; t: number } | null = null;
     let lastTap = { id: '', t: 0 };
     const toNdc = (e: PointerEvent | MouseEvent) => {
-      let r = this.canvasRect;
-      if (!r || r.width === 0 || r.height === 0) {
-        r = this.canvasRect = canvas.getBoundingClientRect();
-      }
+      const r = canvas.getBoundingClientRect();
       ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
       return ndc;
     };
