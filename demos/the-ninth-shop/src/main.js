@@ -133,6 +133,8 @@ async function run() {
   const showHint = guide()
   const frustum = new T.Frustum()
   const projection = new T.Matrix4()
+  // The sky follows every camera. Restrict its unused colour pass to one pixel.
+  const shadowTarget = new T.WebGLRenderTarget(1, 1, { depthBuffer: false })
   const shadowCam = new T.PerspectiveCamera(1, 1, 0.05, 0.1)
   shadowCam.position.set(0, -10000, 0)
   shadowCam.lookAt(0, -10001, 0)
@@ -185,14 +187,8 @@ async function run() {
       camera.layers.disable(3)
       if (renderer.shadowMap.needsUpdate) {
         // Render the full caster set before any camera-specific visibility changes.
-        const clear = renderer.autoClear
-        renderer.autoClear = false
-        renderer.setRenderTarget(null)
-        try {
-          renderer.render(scene, shadowCam)
-        } finally {
-          renderer.autoClear = clear
-        }
+        renderer.setRenderTarget(shadowTarget)
+        renderer.render(scene, shadowCam)
       }
       const room = solids.interior(camera)
       frustum.setFromProjectionMatrix(
