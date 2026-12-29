@@ -47,23 +47,6 @@ export function palette() {
   }
 }
 
-// UV is free on this path. Keep colour linear to avoid encoding and
-// decoding sRGB in every vertex. 16-bit normalized preserves dark paints.
-export function tint(geometry, m) {
-  const { uv } = geometry.attributes
-  const rgb = new Uint16Array(uv.count * 3)
-  const r = Math.round(m.color.r * 65535),
-    g = Math.round(m.color.g * 65535),
-    b = Math.round(m.color.b * 65535)
-  for (let i = 0; i < uv.count; i++) {
-    uv.setXY(i, m.roughness, m.metalness)
-    rgb[i * 3] = r
-    rgb[i * 3 + 1] = g
-    rgb[i * 3 + 2] = b
-  }
-  geometry.setAttribute('color', new T.BufferAttribute(rgb, 3, true))
-}
-
 export function applyPalette(shader) {
   const vars = 'varying vec2 paintFinish;\n'
   shader.vertexShader = vars + shader.vertexShader.replace('#include <uv_vertex>', 'paintFinish=uv;')
