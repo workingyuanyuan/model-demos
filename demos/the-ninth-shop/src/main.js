@@ -1,3 +1,4 @@
+import { preloadTextures } from './assets'
 import { contactShadows } from './contact'
 import { neighborhood } from './neighborhood'
 import { dripLine } from './eaves'
@@ -18,8 +19,6 @@ import * as T from 'three'
 import { street, batch } from './street'
 import { bake } from './bake'
 import { road, puddle } from './road'
-import { repairs } from './paving'
-import { preloadTextures, assertPreload } from './assets'
 import { light } from './light'
 import { post } from './post'
 import { createHDR } from './hdr'
@@ -46,10 +45,8 @@ const STARTUP_TEXTURES = [
   'asphalt.webp',
 ]
 async function stage(value, label) {
-  assertPreload()
   progress(value, label)
-  await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)))
-  assertPreload()
+  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
 }
 async function run() {
   preloadTextures(STARTUP_TEXTURES)
@@ -90,23 +87,29 @@ async function run() {
   enclosure(story.stock, () => story.open === 0)
   blocks.push(story.gate)
   await stage(53, '計算日照與陰影')
-  const bakePromise = bake(scene, contacts, (fraction) =>
+  const probes = await bake(scene, contacts, (fraction) =>
     progress(56 + Math.floor(19 * fraction), '計算間接光照'),
   )
+  progress(75, '載入天空與表面紋理')
   const traffic = transit()
   scene.add(train, city.ferry, traffic.root, ...mirrors)
+  const jar = { value: false }
+  const key = await light(scene, probes, low, jar)
+  scene.add(key.target)
   const reflected = new T.WebGLRenderTarget(1, 1, {
     type: T.HalfFloatType,
     generateMipmaps: true,
     minFilter: T.LinearMipmapLinearFilter,
   })
+  progress(80, '準備雨後倒影')
   const runoff = dripLine(scene, sound)
-  const repair = repairs()
+  const ground = await road(scene, reflected, city.ferry, probes, runoff.centres, traffic.lamps)
   const target = new T.WebGLRenderTarget(1, 1, {
     type: T.HalfFloatType,
     samples: low ? 0 : 4,
     depthTexture: new T.DepthTexture(1, 1),
   })
+  const finish = post(renderer, target, key)
   let hdr = null
   function fallback() {
     hdr?.canvas.remove()
@@ -115,17 +118,8 @@ async function run() {
     $('#mode').textContent = 'HDR 光照  ·  SDR 顯示'
   }
   fallback()
-  const hdrPromise = matchMedia('(dynamic-range: high)').matches ? createHDR(fallback) : null
-  const probes = await bakePromise
-  progress(75, '載入天空與表面紋理')
-  const jar = { value: false }
-  const key = await light(scene, probes, low, jar)
-  scene.add(key.target)
-  progress(80, '準備雨後倒影')
-  const ground = await road(scene, reflected, city.ferry, probes, runoff.centres, traffic.lamps, repair)
-  const finish = post(renderer, target, key)
-  if (hdrPromise) {
-    hdr = await hdrPromise
+  if (matchMedia('(dynamic-range: high)').matches) {
+    hdr = await createHDR(fallback)
     if (hdr) {
       document.body.prepend(hdr.canvas)
       screen.style.display = 'none'

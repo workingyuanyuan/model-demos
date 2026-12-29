@@ -6,44 +6,31 @@ export function asset(name) {
 }
 
 const loader = new T.TextureLoader()
-const pending = new Map()
-const loaded = new Map()
-let preloadFailure = null
+const textures = new Map()
 
+// Each required texture is awaited at its original point of use. A failed
+// speculative request can be retried there, without poisoning other assets.
 export function loadTexture(name) {
-  let promise = pending.get(name)
-  if (!promise) {
-    promise = loader.loadAsync(asset(name)).then((texture) => {
-      loaded.set(name, texture)
+  if (!textures.has(name)) {
+    const entry = {}
+    entry.ready = loader.loadAsync(asset(name)).then((texture) => {
+      entry.texture = texture
       return texture
     })
-    pending.set(name, promise)
+    textures.set(name, entry)
+    entry.ready.catch(() => textures.delete(name))
   }
-  return promise.then((texture) => texture.clone())
-}
-
-export function loadTextureSync(name) {
-  const cached = loaded.get(name)
-  if (cached) return cached.clone()
-  const texture = new T.Texture()
-  loadTexture(name)
-    .then((resolved) => {
-      texture.source = resolved.source
-      texture.needsUpdate = true
-    })
-    .catch(() => {})
-  return texture
+  return textures.get(name).ready
 }
 
 export function preloadTextures(names) {
-  preloadFailure = null
-  for (const name of names) {
-    loadTexture(name).catch((error) => {
-      preloadFailure ??= error
-    })
-  }
+  for (const name of names) loadTexture(name)
 }
 
-export function assertPreload() {
-  if (preloadFailure) throw preloadFailure
+// photoShop has already awaited the prints before ninth builds the film rack.
+// Only these second consumers need distinct texture settings.
+export function filmTexture(name) {
+  const texture = textures.get(name)?.texture
+  if (!texture) throw new Error('Film texture not loaded: ' + name)
+  return texture.clone()
 }

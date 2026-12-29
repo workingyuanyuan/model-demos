@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { loadTextureSync } from './assets'
+import { filmTexture } from './assets'
 import { lots } from './layout'
 
 // A contact print is exposed from the player's own tonemapped frame. The shot
@@ -19,7 +19,7 @@ function filmRack(shop, c) {
     c.box(frame, paper, 0, -0.027, 0, 0.655, 0.475, 0.008)
     c.box(frame, c.gold, 0, 0.205, 0.012, 0.065, 0.061, 0.02)
     c.box(rack, string, frame.position.x, frame.position.y + 0.84, -3.73, 0.005, 1.27, 0.005)
-    const map = loadTextureSync('film/' + name + '.webp')
+    const map = filmTexture('film/' + name + '.webp')
     map.colorSpace = T.SRGBColorSpace
     const image = new T.MeshBasicMaterial({ map, color: 0xdac5a7 })
     c.mesh(frame, new T.PlaneGeometry(0.604, 0.378), image, 0, 0, 0.005)

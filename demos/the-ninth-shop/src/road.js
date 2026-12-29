@@ -86,10 +86,11 @@ export function puddle(x, z) {
     wet.image.data[i + j * 1024] > (court ? 158 : 125)
   )
 }
-export async function road(scene, target, ferry, probes, drains, lamps, repair = repairs()) {
+export async function road(scene, target, ferry, probes, drains, lamps) {
   const asphalt = await loadTexture('asphalt.webp')
   asphalt.wrapS = asphalt.wrapT = T.RepeatWrapping
   asphalt.anisotropy = 8
+  const repair = repairs()
   const matrix = new T.Matrix4(),
     time = { value: 0 },
     runoff = { value: 0 },
