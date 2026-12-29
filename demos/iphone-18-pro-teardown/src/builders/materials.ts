@@ -14,51 +14,10 @@ import * as T from './textures';
  * (highlight / ghost effects mutate them per part). Textures are shared and cached.
  */
 const cache = new Map<string, Texture>();
-const fontDrawn = new Set<string>();
-
-function hasLoadedFont(spec: string, text: string): boolean {
-  if (typeof document === 'undefined' || !('fonts' in document)) return false;
-  let hasFace = false;
-  for (const f of document.fonts) {
-    if (f.family.replace(/^["']|["']$/g, '') === 'Noto Sans TC') {
-      hasFace = true;
-      break;
-    }
-  }
-  return hasFace && document.fonts.check(spec, text);
-}
-
-const wallpaperFontsReady = () =>
-  hasLoadedFont('500 30px "Noto Sans TC"', '11月6日 星期五') && hasLoadedFont('600 150px "Noto Sans TC"', '9:41');
-const batteryFontsReady = () => hasLoadedFont('600 22px "Noto Sans TC"', '鋰離子電池');
-
 function cached(key: string, make: () => Texture): Texture {
   let t = cache.get(key);
-  if (!t) {
-    t = make();
-    cache.set(key, t);
-    if (key === 'wallpaper' && wallpaperFontsReady()) fontDrawn.add(key);
-    if (key === 'battery' && batteryFontsReady()) fontDrawn.add(key);
-  }
+  if (!t) cache.set(key, (t = make()));
   return t;
-}
-
-/** Redraw cached canvas textures that use web fonts if the font has now loaded. */
-export function redrawTextTextures(): boolean {
-  let updated = false;
-  const wp = cache.get('wallpaper');
-  if (wp && !fontDrawn.has('wallpaper') && wallpaperFontsReady()) {
-    T.redrawWallpaper(wp);
-    fontDrawn.add('wallpaper');
-    updated = true;
-  }
-  const bat = cache.get('battery');
-  if (bat && !fontDrawn.has('battery') && batteryFontsReady()) {
-    T.redrawBatteryLabel(bat);
-    fontDrawn.add('battery');
-    updated = true;
-  }
-  return updated;
 }
 
 const std = (o: ConstructorParameters<typeof MeshStandardMaterial>[0]) => new MeshStandardMaterial(o);

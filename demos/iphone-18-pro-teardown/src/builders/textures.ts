@@ -14,17 +14,9 @@ function tex(c: HTMLCanvasElement, srgb = true): Texture {
   return t;
 }
 
-function mulberry32(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-function drawWallpaper(g: CanvasRenderingContext2D): void {
+/** Lock-screen style wallpaper with clock and a small Dynamic Island. */
+export function wallpaper(): Texture {
+  const [c, g] = canvas(512, 1024);
   const grd = g.createLinearGradient(0, 0, 512, 1024);
   grd.addColorStop(0, '#2b0f1a');
   grd.addColorStop(0.45, '#7a2338');
@@ -60,34 +52,20 @@ function drawWallpaper(g: CanvasRenderingContext2D): void {
   g.beginPath();
   g.roundRect(256 - 70, 990, 140, 8, 4);
   g.fill();
-}
-
-/** Lock-screen style wallpaper with clock and a small Dynamic Island. */
-export function wallpaper(): Texture {
-  const [c, g] = canvas(512, 1024);
-  drawWallpaper(g);
   return tex(c);
 }
 
-/** Redraw the wallpaper onto its existing canvas (e.g. after web fonts arrive). */
-export function redrawWallpaper(texture: Texture): void {
-  const g = (texture.image as HTMLCanvasElement | undefined)?.getContext('2d');
-  if (!g) return;
-  drawWallpaper(g);
-  texture.needsUpdate = true;
-}
-
-function drawBatteryLabel(g: CanvasRenderingContext2D): void {
-  const rand = mulberry32(0x18181818);
+/** Regulatory label printed on the battery can. */
+export function batteryLabel(): Texture {
+  const [c, g] = canvas(512, 640);
   g.fillStyle = '#c9cbce';
   g.fillRect(0, 0, 512, 640);
   // Brushed noise.
   for (let i = 0; i < 1600; i++) {
-    g.fillStyle = `rgba(${rand() < 0.5 ? '255,255,255' : '0,0,0'},${rand() * 0.05})`;
-    g.fillRect(0, rand() * 640, 512, 1);
+    g.fillStyle = `rgba(${Math.random() < 0.5 ? '255,255,255' : '0,0,0'},${Math.random() * 0.05})`;
+    g.fillRect(0, Math.random() * 640, 512, 1);
   }
   g.fillStyle = 'rgba(40,40,44,0.75)';
-  g.textAlign = 'start';
   g.font = '600 22px "Noto Sans TC", sans-serif';
   g.fillText('Li-ion Battery  鋰離子電池', 40, 70);
   g.font = '16px monospace';
@@ -105,22 +83,8 @@ function drawBatteryLabel(g: CanvasRenderingContext2D): void {
   // Fine print + QR-ish block.
   g.font = '11px sans-serif';
   for (let i = 0; i < 8; i++) g.fillText('Caution: risk of fire and burns. Do not open, crush, heat above 60°C.'.slice(0, 40 + (i % 3) * 8), 40, 400 + i * 16);
-  for (let y = 0; y < 12; y++) for (let x = 0; x < 12; x++) if (rand() > 0.5) g.fillRect(400 + x * 6, 540 + y * 6, 6, 6);
-}
-
-/** Regulatory label printed on the battery can. */
-export function batteryLabel(): Texture {
-  const [c, g] = canvas(512, 640);
-  drawBatteryLabel(g);
+  for (let y = 0; y < 12; y++) for (let x = 0; x < 12; x++) if (Math.random() > 0.5) g.fillRect(400 + x * 6, 540 + y * 6, 6, 6);
   return tex(c);
-}
-
-/** Redraw the battery label onto its existing canvas (e.g. after web fonts arrive). */
-export function redrawBatteryLabel(texture: Texture): void {
-  const g = (texture.image as HTMLCanvasElement | undefined)?.getContext('2d');
-  if (!g) return;
-  drawBatteryLabel(g);
-  texture.needsUpdate = true;
 }
 
 /** Laser-etched chip marking. */
