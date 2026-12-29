@@ -68,6 +68,12 @@ writeFileSync(at('README.md'), readme);
 rmSync(at('_site'), { recursive: true, force: true });
 mkdirSync(at('_site/covers'), { recursive: true });
 writeFileSync(at('_site/index.html'), readFileSync(at('site/template.html'), 'utf8').replace('<!--DEMOS-->', () => demos.map(card).join('\n')));
+// 首頁和每件作品各一行。
+writeFileSync(at('_site/sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${['', ...demos.flatMap(d => d.runs.map(r => link(d, r)))].map(p => `  <url><loc>${esc(`${SITE}/${p}`)}</loc></url>`).join('\n')}
+</urlset>
+`);
 for (const d of demos) cpSync(at('demos', d.slug, 'cover.jpg'), at('_site/covers', `${d.slug}.jpg`));
 
 if (!onlyIndex) for (const d of demos) {
