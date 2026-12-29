@@ -49,7 +49,10 @@ export function walk(camera, blocks, sound, ground, puddle, tracks) {
       $('#intro').style.opacity = 0
       menu.open = false
     }
-    if (!sound.ctx || sound.ctx.state === 'suspended') sound.start()
+    if (sound.ctx?.state !== 'running') resumeAudio()
+  }
+  function resumeAudio() {
+    if (active && !document.hidden && document.hasFocus()) sound.start()
   }
   function rotate(dx, dy, s = 0.0021) {
     p.yaw -= dx * s
@@ -96,15 +99,22 @@ export function walk(camera, blocks, sound, ground, puddle, tracks) {
     keys.add(e.code)
   })
   addEventListener('keyup', (e) => keys.delete(e.code))
-  addEventListener('blur', () => {
+  function clearInput() {
     keys.clear()
     jumpBuffer = 0
     stopTouchMove()
     lookId = null
+  }
+  addEventListener('blur', () => {
+    clearInput()
     sound.suspend()
   })
-  addEventListener('focus', () => {
-    if (active) sound.start()
+  addEventListener('focus', resumeAudio)
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      clearInput()
+      sound.suspend()
+    } else resumeAudio()
   })
   document.onpointerlockchange = () => {
     document.body.classList.toggle('play', !!document.pointerLockElement)

@@ -556,6 +556,7 @@ export class Soundscape {
   }
 
   suspend() {
-    if (this.ctx?.state === 'running') return this.ctx.suspend()
+    // A pending resume can still report "suspended" on the main thread.
+    if (this.ctx && this.ctx.state !== 'closed') return this.ctx.suspend()
   }
 }
