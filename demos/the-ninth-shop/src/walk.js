@@ -96,15 +96,21 @@ export function walk(camera, blocks, sound, ground, puddle, tracks) {
     keys.add(e.code)
   })
   addEventListener('keyup', (e) => keys.delete(e.code))
-  addEventListener('blur', () => {
+  function clearInput() {
     keys.clear()
     jumpBuffer = 0
     stopTouchMove()
     lookId = null
+  }
+  addEventListener('blur', () => {
+    clearInput()
     sound.suspend()
   })
   addEventListener('focus', () => {
-    if (active) sound.start()
+    if (active && !document.hidden) sound.start()
+  })
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) clearInput()
   })
   document.onpointerlockchange = () => {
     document.body.classList.toggle('play', !!document.pointerLockElement)

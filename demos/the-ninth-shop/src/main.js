@@ -137,8 +137,12 @@ async function run() {
     time = 0,
     adapt = 1
   renderer.shadowMap.needsUpdate = true
-  let trainCast = false
+  let trainCast = false,
+    rafId = 0,
+    paused = false
   const draw = (now) => {
+    rafId = 0
+    if (paused) return
     const dt = Math.min(0.1, (now - last) * 0.001)
     last = now
     time += dt
@@ -208,13 +212,30 @@ async function run() {
       if (!double.exposed) double.expose(screen)
     }
     showHint(player, story, double)
-    requestAnimationFrame(draw)
+    if (!paused) rafId = requestAnimationFrame(draw)
+  }
+  const syncVisibility = () => {
+    if (document.hidden) {
+      paused = true
+      if (rafId) {
+        cancelAnimationFrame(rafId)
+        rafId = 0
+      }
+      sound.suspend()
+    } else if (paused) {
+      paused = false
+      last = performance.now()
+      if (!rafId) rafId = requestAnimationFrame(draw)
+      if (player.started) sound.start()
+    }
   }
   await stage(85, '準備繪製街景')
   await renderer.compileAsync(scene, camera)
   await stage(94, '繪製第一幀')
   last = performance.now()
   draw(last)
+  document.addEventListener('visibilitychange', syncVisibility)
+  if (document.hidden) syncVisibility()
   await stage(100, '載入完成')
   $('#load').remove()
   if (import.meta.env.DEV)
