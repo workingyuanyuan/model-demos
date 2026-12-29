@@ -32,18 +32,22 @@ try {
       const image = renderer.domElement.toDataURL('image/png').split(',')[1]
       return { pixels, calls, triangles, image }
     }
-    window.compareAt = ([x, z, yaw, pitch]) => {
+    window.compareAt = ([x, z, yaw, pitch, elapsed = 0]) => {
+      studio.sound.elapsed = elapsed
       if (
         studio.blocks.some(([l, r, b, f]) => x > l - 0.215 && x < r + 0.215 && z > b - 0.215 && z < f + 0.215)
       )
         throw Error('Test pose intersects a solid at ' + [x, z])
       Object.assign(player, { x, z, yaw, pitch })
       nextFrame(time)
+      // Force both paths to rebuild the map even on the train's clearing frame.
+      if (elapsed) renderer.shadowMap.needsUpdate = true
       const optimized = frame()
       scene.onBeforeRender = scene.onAfterRender = () => {}
       const { hidden, interior } = solids
       solids.interior = () => null
       solids.hidden = () => false
+      if (elapsed) renderer.shadowMap.needsUpdate = true
       const reference = frame()
       Object.assign(solids, { hidden, interior })
       Object.assign(scene, { onBeforeRender, onAfterRender })
@@ -67,6 +71,14 @@ try {
   let saved = 0
   const bad = []
   const poses = {
+    salon: [-8.7, 15.5, 0, 0.05],
+    salonLeft: [-6.7, 15.5, 0.64, 0.08],
+    salonRight: [-10.75, 15.5, -0.64, -0.12],
+    puddles: [0.82, 12.48, -0.55, -0.72],
+    indoorTrain: [21, 28.27, 0, -0.035, 17.5],
+    indoorClear: [21, 28.27, 0, -0.035, 26],
+    trainCast: [0.82, 12.48, 0.086, -0.047, 17.5],
+    trainGone: [0.82, 12.48, 0.086, -0.047, 26],
     street: [0.82, 12.48, 0.086, -0.047],
     alley: [0.49, 10.89, 0.18, -0.051],
     bookshop: [-8.71, -12.09, Math.PI, -0.03],
