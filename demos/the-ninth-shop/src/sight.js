@@ -69,55 +69,12 @@ function makeOccluders(planes) {
   const eye = [0, 0, 0]
   const corner = new T.Vector3()
   const sort = (a, b) => a.left - b.left
-  let cachedEx = NaN,
-    cachedEy = NaN,
-    cachedEz = NaN,
-    cachedNear = NaN,
-    cachedClip = false,
-    cachedNx = 0,
-    cachedNy = 0,
-    cachedNz = 0,
-    cachedNc = 0,
-    cachedRoad = false
   function prepare(camera, clip) {
-    const ex = camera.position.x,
-      ey = camera.position.y,
-      ez = camera.position.z
+    camera.position.toArray(eye)
+    for (const bin of bins) bin.length = 0
     const near =
       camera.near *
       Math.hypot(1, 1 / camera.projectionMatrix.elements[0], 1 / camera.projectionMatrix.elements[5])
-    const hasClip = !!clip
-    const roadMirror = !!camera.userData.roadMirror
-    if (
-      ex === cachedEx &&
-      ey === cachedEy &&
-      ez === cachedEz &&
-      near === cachedNear &&
-      roadMirror === cachedRoad &&
-      hasClip === cachedClip &&
-      (!hasClip ||
-        (clip.normal.x === cachedNx &&
-          clip.normal.y === cachedNy &&
-          clip.normal.z === cachedNz &&
-          clip.constant === cachedNc))
-    )
-      return
-    cachedEx = ex
-    cachedEy = ey
-    cachedEz = ez
-    cachedNear = near
-    cachedRoad = roadMirror
-    cachedClip = hasClip
-    if (hasClip) {
-      cachedNx = clip.normal.x
-      cachedNy = clip.normal.y
-      cachedNz = clip.normal.z
-      cachedNc = clip.constant
-    }
-    eye[0] = ex
-    eye[1] = ey
-    eye[2] = ez
-    for (const bin of bins) bin.length = 0
     for (const face of planes) {
       const { i, j, k, low, high } = face
       const side = eye[i] < low[i] ? 1 : -1
@@ -134,13 +91,7 @@ function makeOccluders(planes) {
       face.distance = distance
       face.left = (low[j] - eye[j] + 0.001) * scale
       face.right = (high[j] - eye[j] - 0.001) * scale
-      // In the road reflection (eye below y=0), a ground-touching wall taller
-      // than the player blocks both the real eye-to-puddle ray and the reflected
-      // ray up to face.top, so its lower bound cannot be passed underneath.
-      face.bottom =
-        roadMirror && i !== 1 && low[1] <= 0.01 && high[1] >= -eye[1] + 0.05
-          ? -Infinity
-          : (low[k] - eye[k] + 0.001) * scale
+      face.bottom = (low[k] - eye[k] + 0.001) * scale
       face.top = (high[k] - eye[k] - 0.001) * scale
       bins[2 * i + (side > 0 ? 0 : 1)].push(face)
     }
@@ -188,24 +139,20 @@ export function sight(scene, occlusion) {
   const crop = new T.Matrix4()
   const stack = []
   const enclosed = []
-  function hideEnclosed(list) {
-    for (const { object, closed } of enclosed) {
-      if (object.visible && closed()) {
-        object.visible = false
-        list.push(object)
-      }
-    }
-    return list
-  }
   scene.onBeforeRender = (renderer, _, camera) => {
     const skipped = []
     stack.push(skipped)
-    // Shadows aren't clipped to the player's view. Salon mirrors pre-render
-    // before the main pass, so only guard against unexpected nested passes.
+    // Shadows aren't clipped to the player's view. The salon mirror is
+    // rendered before the main pass with its own clipped frustum.
     if (renderer.shadowMap.needsUpdate || stack.length > 1) return
     // Opaque shutters can hide an entire animated interior. Keep its real
     // visibility in the story state and restore it after each render pass.
-    hideEnclosed(skipped)
+    for (const { object, closed } of enclosed) {
+      if (object.visible && closed()) {
+        object.visible = false
+        skipped.push(object)
+      }
+    }
     matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
     const target = renderer.getRenderTarget()
     // Match the padded pixel footprint used by the glass pass. The actual
@@ -233,7 +180,5 @@ export function sight(scene, occlusion) {
   scene.onAfterRender = () => {
     for (const o of stack.pop()) o.visible = true
   }
-  const add = (object, closed) => enclosed.push({ object, closed })
-  add.hide = () => hideEnclosed([])
-  return add
+  return (object, closed) => enclosed.push({ object, closed })
 }

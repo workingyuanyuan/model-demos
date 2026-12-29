@@ -338,13 +338,9 @@ export async function road(scene, target, ferry, probes, drains, lamps) {
     ground.add(slab)
   }
   scene.add(ground)
-  ground.updateMatrixWorld(true)
-  const bounds = new T.Box3().setFromObject(ground)
   const mirror = new T.PerspectiveCamera(),
     v = new T.Vector3()
-  mirror.userData.roadMirror = true
   return {
-    bounds,
     runoff,
     splash(x, z) {
       foot.value.set(x, z, time.value)

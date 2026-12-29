@@ -137,8 +137,6 @@ async function run() {
   shadowCam.position.set(0, -10000, 0)
   shadowCam.lookAt(0, -10001, 0)
   shadowCam.updateMatrixWorld()
-  shadowCam.userData.shadowOnly = true
-  const sky = scene.children.find((o) => o.isMesh && !o.frustumCulled)
   let last = performance.now(),
     time = 0,
     adapt = 1
@@ -186,14 +184,15 @@ async function run() {
       camera.layers.disable(2)
       camera.layers.disable(3)
       if (renderer.shadowMap.needsUpdate) {
-        const hidden = enclosure.hide()
-        if (sky) sky.visible = false
+        // Render the full caster set before any camera-specific visibility changes.
+        const clear = renderer.autoClear
         renderer.autoClear = false
         renderer.setRenderTarget(null)
-        renderer.render(scene, shadowCam)
-        renderer.autoClear = true
-        if (sky) sky.visible = true
-        for (const o of hidden) o.visible = true
+        try {
+          renderer.render(scene, shadowCam)
+        } finally {
+          renderer.autoClear = clear
+        }
       }
       const room = solids.interior(camera)
       frustum.setFromProjectionMatrix(
@@ -201,7 +200,7 @@ async function run() {
       )
       // A solid shop floor hides the street reflector behind the player.
       const outside = !room || frustum.intersectsBox(room.opening)
-      ground.reflect(renderer, camera, time, outside && frustum.intersectsBox(ground.bounds))
+      ground.reflect(renderer, camera, time, outside)
       if (outside) windows(renderer, camera, room)
       if (Math.abs(player.z - 15.5) < 4.3 && player.x < -3.4 && player.x > -12.3) {
         mirrors.render(renderer, camera, frustum)

@@ -32,7 +32,8 @@ try {
       const image = renderer.domElement.toDataURL('image/png').split(',')[1]
       return { pixels, calls, triangles, image }
     }
-    window.compareAt = ([x, z, yaw, pitch]) => {
+    window.compareAt = ([x, z, yaw, pitch, elapsed = 0]) => {
+      studio.sound.elapsed = elapsed
       if (
         studio.blocks.some(([l, r, b, f]) => x > l - 0.215 && x < r + 0.215 && z > b - 0.215 && z < f + 0.215)
       )
@@ -67,6 +68,12 @@ try {
   let saved = 0
   const bad = []
   const poses = {
+    salon: [-8.7, 15.5, 0, 0.05],
+    salonLeft: [-6.7, 15.5, 0.64, 0.08],
+    salonRight: [-10.75, 15.5, -0.64, -0.12],
+    puddles: [0.82, 12.48, -0.55, -0.72],
+    trainCast: [0.82, 12.48, 0.086, -0.047, 17.5],
+    trainGone: [0.82, 12.48, 0.086, -0.047, 26],
     street: [0.82, 12.48, 0.086, -0.047],
     alley: [0.49, 10.89, 0.18, -0.051],
     bookshop: [-8.71, -12.09, Math.PI, -0.03],
