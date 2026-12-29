@@ -2,7 +2,7 @@
 
 本專案用於記錄 **GPT-5.6 Sol** 推出時的前端工程、3D 建模與物理模擬能力。
 
-- 線上展示：https://tkvs-dp.github.io/beyblade-physics-lab/
+- 線上展示：https://yuanaruru.com/model-demos/beyblade-physics-lab/
 
 開啟 [index.html](index.html)。HTML 與 `assets` 必須保持相對位置；執行時可離線使用。
 

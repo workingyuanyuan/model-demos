@@ -1,6 +1,6 @@
 # The Ninth Shop
 
-**[遊玩已發布版本](https://yuanaruru.com/the-ninth-shop/)**　·　[在本機試玩目前分支](#啟動與離線建置)　·　建議使用桌面版 Chrome，戴上耳機體驗空間音效。
+**[遊玩已發布版本](https://yuanaruru.com/model-demos/the-ninth-shop/)**　·　[在本機試玩目前分支](#啟動與離線建置)　·　建議使用桌面版 Chrome，戴上耳機體驗空間音效。
 
 雨剛停，夕陽映在商店街的積水裡。從唱片行前出發，沿著商店街走到河岸。老商店街有八間店可以走進去。那麼，第九間在哪裡？
 

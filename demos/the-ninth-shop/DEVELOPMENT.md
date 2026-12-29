@@ -18,13 +18,13 @@
 
 依照玩家回饋逐步調整場景和玩法。每個連結都能查看當時的程式碼變更。
 
-- [`d4795e5`](https://github.com/workingyuanyuan/the-ninth-shop/commit/d4795e512fd6f3d9e380a542187819fcf5792123) 建立可以步行的商店街，整合間接光照、HDR 輸出與空間音效。
-- [`01e216b`](https://github.com/workingyuanyuan/the-ninth-shop/commit/01e216b9790e757ea32d04a3a72624a09031d6e9) 完成八間可進入的店鋪，打通街巷與河岸。
-- [`28cff93`](https://github.com/workingyuanyuan/the-ninth-shop/commit/28cff93a53707805cc78a143170a1e294216817d) 細化店內陳列，檢查車流通行空間，修正天頂拉伸。
-- [`8bdbd13`](https://github.com/workingyuanyuan/the-ninth-shop/commit/8bdbd1386ba4b7ae92f747966cade4f8376fc673) 擴建兩個街區，加入跑步與跳躍。
-- [`41c717e`](https://github.com/workingyuanyuan/the-ninth-shop/commit/41c717e5ccad0c6b2ecd506436c012ae6918493a) 在商店街和遊樂園之間加入住宅區，調整探索動線。
-- [`ae4ae42`](https://github.com/workingyuanyuan/the-ninth-shop/commit/ae4ae4244d99d3015cc1ac0c55d55048aba06cb4) 加入分歧結局與表面風化細節。
-- [`398463b`](https://github.com/workingyuanyuan/the-ninth-shop/commit/398463bc720613d1816b342a49726b24e106f588) 調整線索出現的時機，加入可互動的機械零件。
+- [`d4795e5`](https://github.com/workingyuanyuan/model-demos/commit/d4795e512fd6f3d9e380a542187819fcf5792123) 建立可以步行的商店街，整合間接光照、HDR 輸出與空間音效。
+- [`01e216b`](https://github.com/workingyuanyuan/model-demos/commit/01e216b9790e757ea32d04a3a72624a09031d6e9) 完成八間可進入的店鋪，打通街巷與河岸。
+- [`28cff93`](https://github.com/workingyuanyuan/model-demos/commit/28cff93a53707805cc78a143170a1e294216817d) 細化店內陳列，檢查車流通行空間，修正天頂拉伸。
+- [`8bdbd13`](https://github.com/workingyuanyuan/model-demos/commit/8bdbd1386ba4b7ae92f747966cade4f8376fc673) 擴建兩個街區，加入跑步與跳躍。
+- [`41c717e`](https://github.com/workingyuanyuan/model-demos/commit/41c717e5ccad0c6b2ecd506436c012ae6918493a) 在商店街和遊樂園之間加入住宅區，調整探索動線。
+- [`ae4ae42`](https://github.com/workingyuanyuan/model-demos/commit/ae4ae4244d99d3015cc1ac0c55d55048aba06cb4) 加入分歧結局與表面風化細節。
+- [`398463b`](https://github.com/workingyuanyuan/model-demos/commit/398463bc720613d1816b342a49726b24e106f588) 調整線索出現的時機，加入可互動的機械零件。
 
 ## 開發
 

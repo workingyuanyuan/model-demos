@@ -1,0 +1,30 @@
+{
+  "order": 2,
+  "title": "iPhone 18 Pro 拆解",
+  "summary": "把手機一層層拆開，看懂 18 個零件各做什麼。",
+  "tests": [
+    "照尺寸圖建 3D 模型",
+    "零件遮擋與拆裝順序"
+  ],
+  "alt": "iPhone 18 Pro 的爆炸圖，螢幕、均熱板、電池、主板和後殼分層展開",
+  "colors": [
+    "#5a1526",
+    "#ffe8e6",
+    "#ffb09a"
+  ],
+  "prompt": null,
+  "runs": [
+    {
+      "model": "Claude Opus 5.5",
+      "basis": "Git 提交紀錄的共同作者；README 沒有寫",
+      "effort": null,
+      "date": "2026-11-12"
+    }
+  ],
+  "build": [
+    "npm ci",
+    "npm test",
+    "npm run build"
+  ],
+  "output": "dist"
+}

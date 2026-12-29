@@ -1,0 +1,29 @@
+{
+  "order": 3,
+  "title": "戰鬥陀螺實驗室",
+  "summary": "拆開陀螺看構造，改配重和發射條件，再讓兩顆對撞。",
+  "tests": [
+    "3D 建模",
+    "物理模擬",
+    "前端工程"
+  ],
+  "alt": "藍色三翼陀螺的分解圖，金屬刀刃、棘輪和軸尖上下分開",
+  "colors": [
+    "#1558a0",
+    "#eef6ff",
+    "#a9d6ff"
+  ],
+  "prompt": null,
+  "runs": [
+    {
+      "model": "GPT-5.6 Sol",
+      "basis": "README",
+      "effort": null,
+      "date": "2026-11-21"
+    }
+  ],
+  "output": [
+    "index.html",
+    "assets"
+  ]
+}

@@ -1,4 +1,4 @@
-name: Publish The Ninth Shop
+name: Publish the collection
 
 on:
   push:
@@ -23,11 +23,12 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - run: npm ci
-      - run: npm run build:pages
+          cache-dependency-path: demos/*/package-lock.json
+      - run: node build.mjs --index --check
+      - run: node build.mjs
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: dist
+          path: _site
 
   deploy:
     needs: build
