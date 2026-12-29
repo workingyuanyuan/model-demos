@@ -47,23 +47,6 @@ export function palette() {
   }
 }
 
-// UV is free on this path. Keep colour linear to avoid encoding and
-// decoding sRGB in every vertex. 16-bit normalized preserves dark paints.
-export function tint(geometry, m) {
-  const { uv } = geometry.attributes
-  const rgb = new Uint16Array(uv.count * 3)
-  const r = Math.round(m.color.r * 65535),
-    g = Math.round(m.color.g * 65535),
-    b = Math.round(m.color.b * 65535)
-  for (let i = 0; i < uv.count; i++) {
-    uv.setXY(i, m.roughness, m.metalness)
-    rgb[i * 3] = r
-    rgb[i * 3 + 1] = g
-    rgb[i * 3 + 2] = b
-  }
-  geometry.setAttribute('color', new T.BufferAttribute(rgb, 3, true))
-}
-
 export function applyPalette(shader) {
   const vars = 'varying vec2 paintFinish;\n'
   shader.vertexShader = vars + shader.vertexShader.replace('#include <uv_vertex>', 'paintFinish=uv;')
@@ -81,43 +64,75 @@ export function packets(groups, divide) {
   const packets = []
   const limit = 3 * 5200
   const indices = (o) => o.geometry.index?.count ?? o.geometry.attributes.position.count
-  function split(parts, count, material) {
-    const n = parts.length
-    const bounds = new T.Box3()
-    for (const p of parts) bounds.expandByPoint(p.center)
-    const extent = bounds.getSize(new T.Vector3())
-    const axis = extent.x > extent.z ? 'x' : 'z'
-    if (count <= limit || n < 2 || extent[axis] < 0.62) {
-      packets.push({ items: parts.map((o) => o.item), material })
-      return
-    }
-    const divider = (bounds.max[axis] + bounds.min[axis]) * 0.5
-    const a = [],
-      b = []
-    let first = 0
-    for (const p of parts) {
-      if (p.center[axis] < divider) {
-        a.push(p)
-        first += indices(p.item)
-      } else b.push(p)
-    }
-    split(a, first, material)
-    split(b, count - first, material)
-  }
   for (const group of groups) {
     const { items, material } = group
-    const size = items.reduce((total, o) => total + indices(o), 0)
-    if (!divide || size <= limit || items.length < 2) {
+    const n = items.length
+    let size = 0
+    for (let i = 0; i < n; i++) size += indices(items[i])
+    if (!divide || size <= limit || n < 2) {
       packets.push(group)
       continue
     }
-    const parts = items.map((item) => {
+    const xs = new Float64Array(n)
+    const zs = new Float64Array(n)
+    const counts = new Uint32Array(n)
+    const order = new Uint32Array(n)
+    for (let i = 0; i < n; i++) {
+      const item = items[i]
       const g = item.geometry
       if (!g.boundingBox) g.computeBoundingBox()
-      const center = g.boundingBox.getCenter(new T.Vector3()).applyMatrix4(item.matrixWorld)
-      return { item, center }
-    })
-    split(parts, size, material)
+      const { min, max } = g.boundingBox
+      const empty = min.x > max.x || min.y > max.y || min.z > max.z
+      const cx = empty ? 0 : (min.x + max.x) * 0.5
+      const cy = empty ? 0 : (min.y + max.y) * 0.5
+      const cz = empty ? 0 : (min.z + max.z) * 0.5
+      const e = item.matrixWorld.elements
+      const w = 1 / (e[3] * cx + e[7] * cy + e[11] * cz + e[15])
+      xs[i] = (e[0] * cx + e[4] * cy + e[8] * cz + e[12]) * w
+      zs[i] = (e[2] * cx + e[6] * cy + e[10] * cz + e[14]) * w
+      counts[i] = indices(item)
+      order[i] = i
+    }
+    const split = (idxs, len, count) => {
+      let minX = Infinity,
+        maxX = -Infinity,
+        minZ = Infinity,
+        maxZ = -Infinity
+      for (let i = 0; i < len; i++) {
+        const k = idxs[i]
+        const x = xs[k],
+          z = zs[k]
+        if (x < minX) minX = x
+        if (x > maxX) maxX = x
+        if (z < minZ) minZ = z
+        if (z > maxZ) maxZ = z
+      }
+      const extX = maxX - minX,
+        extZ = maxZ - minZ
+      const useX = extX > extZ
+      const extent = useX ? extX : extZ
+      if (count <= limit || len < 2 || extent < 0.62) {
+        const out = new Array(len)
+        for (let i = 0; i < len; i++) out[i] = items[idxs[i]]
+        packets.push({ items: out, material })
+        return
+      }
+      const coords = useX ? xs : zs
+      const divider = (useX ? maxX + minX : maxZ + minZ) * 0.5
+      const a = [],
+        b = []
+      let first = 0
+      for (let i = 0; i < len; i++) {
+        const k = idxs[i]
+        if (coords[k] < divider) {
+          a.push(k)
+          first += counts[k]
+        } else b.push(k)
+      }
+      split(a, a.length, first)
+      split(b, b.length, count - first)
+    }
+    split(order, n, size)
   }
   return packets
 }

@@ -26,7 +26,9 @@ export function noisyTexture(rand, w, h, base, draw, noise) {
     const pixels = g.getImageData(0, 0, w, h)
     for (let i = 0; i < pixels.data.length; i += 4) {
       const v = noise * (rand() - 0.5)
-      for (let j = 0; j < 3; j++) pixels.data[i + j] += v
+      pixels.data[i] += v
+      pixels.data[i + 1] += v
+      pixels.data[i + 2] += v
     }
     g.putImageData(pixels, 0, 0)
   })

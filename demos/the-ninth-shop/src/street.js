@@ -1,4 +1,5 @@
-import { palette, tint, packets } from './palette'
+import { mergePacket } from './merge-packet'
+import { palette, packets } from './palette'
 import { lots, machines } from './layout'
 import { district } from './district'
 import { produce, books } from './market'
@@ -8,7 +9,6 @@ import { records } from './records'
 import { loadTexture } from './assets'
 import { trees } from './garden'
 import * as T from 'three'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { ac, bike, vending, plant } from './props'
 import { cafe } from './cafe'
 const pi = Math.PI,
@@ -564,31 +564,20 @@ export function batch(scene) {
     const material = scene.isScene ? pick(o) : o.material
     const span = material.userData.palette ? 32 : 28
     const cell = scene.isScene
-      ? o.userData.lot || [Math.floor((e[12] + 9) / span), Math.floor((e[14] + 7) / span)]
+      ? o.userData.lot || Math.floor((e[12] + 9) / span) + ',' + Math.floor((e[14] + 7) / span)
       : ''
     const key = material.uuid + o.castShadow + o.receiveShadow + cell
-    if (!groups.has(key)) groups.set(key, { material, items: [] })
-    groups.get(key).items.push(o)
+    let group = groups.get(key)
+    if (!group) {
+      group = { material, items: [] }
+      groups.set(key, group)
+    }
+    group.items.push(o)
   })
   for (const { items, material } of packets(groups.values(), scene.isScene)) {
     if (items.length < 2) continue
     const ranges = []
-    let count = 0
-    const parts = items.map((o) => {
-      const g = o.geometry.clone()
-      if (!g.index) g.setIndex(Array.from({ length: g.attributes.position.count }, (_, i) => i))
-      if (material.userData.palette) {
-        tint(g, o.material)
-        const end = count + g.index.count
-        const last = ranges.at(-1)
-        if (last?.material === o.material) last.end = end
-        else ranges.push({ start: count, end, material: o.material })
-        count = end
-      }
-      g.applyMatrix4(o.matrixWorld)
-      return g
-    })
-    const g = mergeGeometries(parts)
+    const g = mergePacket(items, !!material.userData.palette, ranges)
     if (!g) continue
     const a = items[0],
       mesh = new T.Mesh(g, material)
@@ -596,7 +585,7 @@ export function batch(scene) {
     mesh.castShadow = a.castShadow
     mesh.receiveShadow = a.receiveShadow
     scene.add(mesh)
-    remove.push(...items)
+    for (let i = 0; i < items.length; i++) remove.push(items[i])
   }
-  remove.forEach((o) => o.removeFromParent())
+  for (let i = 0; i < remove.length; i++) remove[i].removeFromParent()
 }
