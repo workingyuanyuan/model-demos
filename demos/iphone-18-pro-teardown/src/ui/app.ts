@@ -85,6 +85,11 @@ export class App {
     this.renderAll();
   }
 
+  /** Request a fresh 3D frame (e.g. after a canvas texture is redrawn). */
+  invalidate(): void {
+    this.stage.invalidate();
+  }
+
   // ---------------------------------------------------------------- DOM
 
   private buildDom(): void {
