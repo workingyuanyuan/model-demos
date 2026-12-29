@@ -20,7 +20,7 @@ export function salonMirrors(scene, low) {
     }
     group.parts.push(o.geometry.clone().applyMatrix4(group.frame.clone().invert().multiply(o.matrixWorld)))
   })
-  const mirrors = groups.map(({ normal, frame, parts }) => {
+  return groups.map(({ normal, frame, parts }) => {
     const mirror = new Reflector(mergeGeometries(parts), {
       textureWidth: low ? 480 : 1024,
       textureHeight: low ? 320 : 672,
@@ -29,25 +29,12 @@ export function salonMirrors(scene, low) {
     })
     mirror.applyMatrix4(frame)
     mirror.position.addScaledVector(normal, 0.003)
-    mirror.updateMatrixWorld(true)
     mirror.material.fragmentShader = mirror.material.fragmentShader.replace(
       'blendOverlay( base.rgb, color )',
       'base.rgb * vec3(.83,.89,.87) + vec3(.011,.017,.018)',
     )
     mirror.layers.set(2)
     mirror.camera.layers.enable(4)
-    mirror.camera.userData.clipped = true
-    const update = mirror.onBeforeRender
-    mirror.onBeforeRender = () => {}
-    const box = new T.Box3().setFromObject(mirror)
-    return { mirror, update, box }
+    return mirror
   })
-  return {
-    meshes: mirrors.map((m) => m.mirror),
-    render(renderer, camera, frustum) {
-      for (const { mirror, update, box } of mirrors) {
-        if (frustum.intersectsBox(box)) update.call(mirror, renderer, scene, camera)
-      }
-    },
-  }
 }

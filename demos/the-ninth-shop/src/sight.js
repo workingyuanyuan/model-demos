@@ -142,9 +142,9 @@ export function sight(scene, occlusion) {
   scene.onBeforeRender = (renderer, _, camera) => {
     const skipped = []
     stack.push(skipped)
-    // Shadows aren't clipped to the player's view. The salon mirror is
-    // rendered before the main pass with its own clipped frustum.
-    if (renderer.shadowMap.needsUpdate || stack.length > 1) return
+    // Shadows aren't clipped to the player's view. No nested changes while
+    // rendering the salon, whose mirror can look behind the player.
+    if (renderer.shadowMap.needsUpdate || camera.layers.isEnabled(2) || stack.length > 1) return
     // Opaque shutters can hide an entire animated interior. Keep its real
     // visibility in the story state and restore it after each render pass.
     for (const { object, closed } of enclosed) {
@@ -165,7 +165,7 @@ export function sight(scene, occlusion) {
       matrix.premultiply(crop)
     }
     frustum.setFromProjectionMatrix(matrix)
-    occlusion.prepare(camera, (camera.userData.glazing || camera.userData.clipped) && frustum.planes[5])
+    occlusion.prepare(camera, camera.userData.glazing && frustum.planes[5])
     // A ray reflected from the room side of a front window must end
     // inside its shell. This bound applies only to that secondary view.
     const bounds = camera.userData.reflectionBounds

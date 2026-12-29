@@ -80,7 +80,7 @@ async function run() {
   )
   progress(75, '載入天空與表面紋理')
   const traffic = transit()
-  scene.add(train, city.ferry, traffic.root, ...mirrors.meshes)
+  scene.add(train, city.ferry, traffic.root, ...mirrors)
   const jar = { value: false }
   const key = await light(scene, probes, low, jar)
   scene.add(key.target)
@@ -133,12 +133,11 @@ async function run() {
   const showHint = guide()
   const frustum = new T.Frustum()
   const projection = new T.Matrix4()
-  // The sky follows every camera. Restrict its unused colour pass to one pixel.
+  // Only used when the street reflection is skipped. The sky follows every
+  // camera, so send its unused colour output to a single pixel.
   const shadowTarget = new T.WebGLRenderTarget(1, 1, { depthBuffer: false })
   const shadowCam = new T.PerspectiveCamera(1, 1, 0.05, 0.1)
   shadowCam.position.set(0, -10000, 0)
-  shadowCam.lookAt(0, -10001, 0)
-  shadowCam.updateMatrixWorld()
   let last = performance.now(),
     time = 0,
     adapt = 1
@@ -185,23 +184,24 @@ async function run() {
     } else {
       camera.layers.disable(2)
       camera.layers.disable(3)
-      if (renderer.shadowMap.needsUpdate) {
-        // Render the full caster set before any camera-specific visibility changes.
+      const room = solids.interior(camera)
+      // A solid shop floor hides the street reflector behind the player.
+      const outside =
+        !room ||
+        frustum
+          .setFromProjectionMatrix(
+            projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+          )
+          .intersectsBox(room.opening)
+      if (!outside && renderer.shadowMap.needsUpdate) {
+        // Three updates the light's own shadow map with the full caster set
+        // before sight() can cull the player's view. Keep the normal pass outdoors.
         renderer.setRenderTarget(shadowTarget)
         renderer.render(scene, shadowCam)
       }
-      const room = solids.interior(camera)
-      frustum.setFromProjectionMatrix(
-        projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
-      )
-      // A solid shop floor hides the street reflector behind the player.
-      const outside = !room || frustum.intersectsBox(room.opening)
       ground.reflect(renderer, camera, time, outside)
       if (outside) windows(renderer, camera, room)
-      if (Math.abs(player.z - 15.5) < 4.3 && player.x < -3.4 && player.x > -12.3) {
-        mirrors.render(renderer, camera, frustum)
-        camera.layers.enable(2)
-      }
+      if (Math.abs(player.z - 15.5) < 4.3 && player.x < -3.4 && player.x > -12.3) camera.layers.enable(2)
       renderer.setRenderTarget(target)
       renderer.render(scene, camera)
     }
