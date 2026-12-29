@@ -1,21 +1,83 @@
-import { BoxGeometry, Color, Mesh, MeshStandardMaterial, Scene, type Object3D } from 'three';
-import { describe, expect, it, vi } from 'vitest';
+import { BoxGeometry, Color, Mesh, MeshStandardMaterial, type Object3D } from 'three';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PhoneModel } from '../src/core/types';
-import type { Stage } from '../src/engine/stage';
+import { Stage } from '../src/engine/stage';
 import { Tweens } from '../src/engine/tween';
 import { PhoneViewer } from '../src/engine/viewer';
 
-function makeViewer(reduceMotion = false) {
-  let frameHook: ((dt: number) => boolean) | null = null;
-  const invalidate = vi.fn();
-  const stage = {
-    scene: new Scene(),
-    invalidate,
-    onFrame: (fn: (dt: number) => boolean) => {
-      frameHook = fn;
+vi.mock('three', async (importOriginal) => {
+  const three = await importOriginal<typeof import('three')>();
+  return {
+    ...three,
+    WebGLRenderer: class {
+      domElement = new EventTarget();
+      setPixelRatio() {}
+      setSize() {}
+      render = vi.fn();
     },
-  } as unknown as Stage;
+    PMREMGenerator: class {
+      fromScene() {
+        return { texture: new three.Texture() };
+      }
+      dispose() {}
+    },
+  };
+});
 
+vi.mock('three/addons/controls/OrbitControls.js', async () => {
+  const { Vector3 } = await import('three');
+  return {
+    OrbitControls: class extends EventTarget {
+      enabled = true;
+      target = new Vector3();
+      update() {
+        return false;
+      }
+    },
+  };
+});
+
+vi.mock('../src/builders/materials', async () => {
+  const { Texture } = await import('three');
+  return { shadowTexture: () => new Texture() };
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+function makeStage() {
+  let now = 0;
+  let requestId = 0;
+  const callbacks = new Map<number, FrameRequestCallback>();
+  const document = Object.assign(new EventTarget(), { hidden: false });
+  vi.stubGlobal('document', document);
+  vi.stubGlobal('window', { devicePixelRatio: 1 });
+  vi.stubGlobal('ResizeObserver', class { observe() {} });
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+    callbacks.set(++requestId, callback);
+    return requestId;
+  });
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => callbacks.delete(id));
+  vi.spyOn(performance, 'now').mockImplementation(() => now);
+
+  const host = { clientWidth: 900, clientHeight: 800, appendChild() {} };
+  const stage = new Stage(host as unknown as HTMLElement);
+  return {
+    stage,
+    document,
+    pending: () => callbacks.size,
+    advance: (ms: number) => {
+      now += ms;
+      const frame = [...callbacks.values()];
+      callbacks.clear();
+      for (const draw of frame) draw(now);
+    },
+  };
+}
+
+function makeViewer(stage: Stage) {
   const model: PhoneModel = {
     id: 'test-phone',
     name: 'Test Phone',
@@ -60,15 +122,7 @@ function makeViewer(reduceMotion = false) {
   ]);
 
   const viewer = new PhoneViewer(model, stage, objs);
-  viewer.reduceMotion = reduceMotion;
-  invalidate.mockClear();
-
-  return {
-    viewer,
-    invalidate,
-    displayMat,
-    step: (dt: number) => frameHook!(dt),
-  };
+  return { viewer, displayMat };
 }
 
 describe('Tweens onStart callback', () => {
@@ -104,92 +158,80 @@ describe('Tweens onStart callback', () => {
   });
 });
 
-describe('PhoneViewer finite highlight loops', () => {
-  it('pulses hints for ~3.14s then settles to steady glow with no further animation', () => {
-    const { viewer, displayMat, step } = makeViewer();
-    viewer.hints = new Set(['display']);
+describe('Render-on-demand stage', () => {
+  it('idles, wakes for tweens, and cancels the loop while hidden', async () => {
+    const { stage, document, pending, advance } = makeStage();
+    advance(16);
+    expect(pending()).toBe(0);
 
-    // Runs ~2 full cycles (Math.PI seconds) at 0.05s steps.
-    let active = true;
-    let elapsed = 0;
-    while (active && elapsed < 5) {
-      active = step(0.05);
-      elapsed += 0.05;
-    }
+    const update = vi.fn();
+    const done = stage.tweens.run(0.05, update);
+    expect(pending()).toBe(1);
+    document.hidden = true;
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(pending()).toBe(0);
+    advance(1000);
+    expect(update).not.toHaveBeenCalled();
 
-    expect(active).toBe(false);
-    expect(elapsed).toBeGreaterThanOrEqual(Math.PI);
-    expect(elapsed).toBeLessThan(Math.PI + 0.1);
-    // Steady glow k = 0.11 of TINT.ok (#dbeaff) from black emissive.
-    const expected = new Color('#000000').lerp(new Color('#dbeaff'), 0.11);
-    expect(displayMat.emissive.r).toBeCloseTo(expected.r, 5);
-    expect(displayMat.emissive.g).toBeCloseTo(expected.g, 5);
-    expect(displayMat.emissive.b).toBeCloseTo(expected.b, 5);
-    // Subsequent idle frames return false.
-    expect(step(0.05)).toBe(false);
+    document.hidden = false;
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(pending()).toBe(1);
+    advance(25);
+    expect(update).toHaveBeenCalledWith(0.5);
+    advance(25);
+    await done;
+    expect(update).toHaveBeenLastCalledWith(1);
+    expect(pending()).toBe(0);
   });
 
-  it('pulses selection for ~1.57s then settles to steady highlight', () => {
-    const { viewer, displayMat, step } = makeViewer();
-    viewer.selected = 'display';
+  it.each([1, 0.25])('keeps hints and selection breathing at tween speed %s', (speed) => {
+    const { stage, pending, advance } = makeStage();
+    const { viewer, displayMat } = makeViewer(stage);
+    stage.tweens.speed = speed;
+
+    viewer.hints.add('display');
     viewer.refresh();
-
-    let active = true;
-    let elapsed = 0;
-    while (active && elapsed < 5) {
-      active = step(0.05);
-      elapsed += 0.05;
-    }
-
-    expect(active).toBe(false);
-    expect(elapsed).toBeGreaterThanOrEqual(Math.PI / 2);
-    expect(elapsed).toBeLessThan(Math.PI / 2 + 0.1);
-    // Steady highlight k = 0.085 of TINT.selected (#fff6ea) from black emissive.
-    const expected = new Color('#000000').lerp(new Color('#fff6ea'), 0.085);
-    expect(displayMat.emissive.r).toBeCloseTo(expected.r, 5);
-    expect(displayMat.emissive.g).toBeCloseTo(expected.g, 5);
-    expect(displayMat.emissive.b).toBeCloseTo(expected.b, 5);
-    expect(step(0.05)).toBe(false);
-  });
-
-  it('uses steady highlights immediately when reduceMotion is true', () => {
-    const { viewer, displayMat, step } = makeViewer(true);
-    viewer.hints = new Set(['display']);
-    expect(step(0.016)).toBe(false);
-    const okSteady = new Color('#000000').lerp(new Color('#dbeaff'), 0.11);
-    expect(displayMat.emissive.r).toBeCloseTo(okSteady.r, 5);
-
-    viewer.selected = 'display';
-    viewer.refresh();
-    expect(step(0.016)).toBe(false);
-    const selSteady = new Color('#000000').lerp(new Color('#fff6ea'), 0.085);
-    expect(displayMat.emissive.r).toBeCloseTo(selSteady.r, 5);
-  });
-
-  it('animates flash for 1.6s, wakes stage, and stops cleanly', () => {
-    const { viewer, invalidate, step } = makeViewer();
-    viewer.flash(['display']);
-    expect(invalidate).toHaveBeenCalled();
-
-    let active = true;
-    let elapsed = 0;
-    while (active && elapsed < 3) {
-      active = step(0.05);
-      elapsed += 0.05;
-    }
-    expect(active).toBe(false);
-    expect(elapsed).toBeGreaterThanOrEqual(1.6);
-    expect(elapsed).toBeLessThan(1.7);
-    expect(step(0.05)).toBe(false);
-  });
-
-  it('stops hints pulse immediately when hints are cleared', () => {
-    const { viewer, step } = makeViewer();
-    viewer.hints = new Set(['display']);
-    expect(step(0.05)).toBe(true);
+    for (let i = 0; i < 160; i++) advance(25);
+    const hintPulse = 0.5 + 0.5 * Math.sin(4 * 4);
+    const hint = new Color('#dbeaff').multiplyScalar(0.04 + 0.14 * hintPulse);
+    expect(displayMat.emissive.r).toBeCloseTo(hint.r, 5);
+    expect(pending()).toBe(1);
 
     viewer.hints.clear();
+    viewer.selected = 'display';
     viewer.refresh();
-    expect(step(0.05)).toBe(false);
+    for (let i = 0; i < 160; i++) advance(25);
+    const selectPulse = 0.5 + 0.5 * Math.sin(8 * 4);
+    const selected = new Color('#fff6ea').multiplyScalar(0.06 + 0.05 * selectPulse);
+    expect(displayMat.emissive.r).toBeCloseTo(selected.r, 5);
+    expect(pending()).toBe(1);
+
+    viewer.selected = null;
+    viewer.refresh();
+    advance(25);
+    expect(pending()).toBe(0);
+  });
+
+  it('wakes from idle for a flash and preserves the pulse phase and lifetime', () => {
+    const { stage, pending, advance } = makeStage();
+    const { viewer, displayMat } = makeViewer(stage);
+
+    advance(16);
+    advance(2500);
+    expect(pending()).toBe(0);
+
+    viewer.flash(['display']);
+    expect(pending()).toBe(1);
+    advance(16);
+    const pulse = 0.5 + 0.5 * Math.sin(2.532 * 4);
+    const flash = new Color('#ff8a3d').multiplyScalar(0.1 + 0.3 * pulse);
+    expect(displayMat.emissive.r).toBeCloseTo(flash.r, 5);
+
+    for (let i = 0; i < 63; i++) advance(25);
+    expect(pending()).toBe(1);
+    advance(25);
+    expect(displayMat.emissive.r).toBe(0);
+    advance(25);
+    expect(pending()).toBe(0);
   });
 });

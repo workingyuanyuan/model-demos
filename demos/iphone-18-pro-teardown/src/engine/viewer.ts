@@ -38,10 +38,6 @@ interface PartView {
 const SHELL = new Set(['frame', 'display', 'backGlass']);
 const REMOVE_DIST = 90;
 const INSPECT_OUT = 0.42;
-/** Two full cycles of sin(t * 4) (~3.14s), settling cleanly at pulse = 0.5. */
-const HINTS_PULSE_DUR = Math.PI;
-/** One full cycle of sin(t * 4) (~1.57s), settling cleanly at pulse = 0.5. */
-const SELECT_PULSE_DUR = Math.PI / 2;
 
 const TINT = {
   selected: new Color('#fff6ea'),
@@ -60,43 +56,17 @@ export class PhoneViewer {
 
   explode = 0;
   xray = false;
-  reduceMotion = false;
-  private _selected: string | null = null;
+  selected: string | null = null;
   hover: { id: string; ok: boolean } | null = null;
   /** Close-up mode: everything but this part (and its family) is ghosted. */
   focus: string | null = null;
   /** A removed part shown floating near its home for inspection. */
   inspect: string | null = null;
   readonly extrasOn = new Set<string>();
-  /** Parts highlighted as a hint (e.g. "you can remove these"). */
-  private _hints = new Set<string>();
-  private lastHintsSize = 0;
-  private hintsPulse = 0;
-  private selectPulse = 0;
+  /** Parts pulsing as a hint (e.g. "you can remove these"). */
+  hints = new Set<string>();
   private flashes = new Map<string, number>();
   private time = 0;
-
-  get selected(): string | null {
-    return this._selected;
-  }
-
-  set selected(id: string | null) {
-    if (id === this._selected) return;
-    this._selected = id;
-    this.selectPulse = !this.reduceMotion && id !== null ? SELECT_PULSE_DUR : 0;
-    this.stage.invalidate();
-  }
-
-  get hints(): Set<string> {
-    return this._hints;
-  }
-
-  set hints(next: Set<string>) {
-    this._hints = next;
-    this.hintsPulse = !this.reduceMotion && next.size > 0 ? HINTS_PULSE_DUR : 0;
-    this.lastHintsSize = next.size;
-    this.refresh();
-  }
 
   constructor(
     model: PhoneModel,
@@ -118,7 +88,7 @@ export class PhoneViewer {
     }
     for (const v of this.views.values()) this.collect(v);
     stage.scene.add(this.root);
-    stage.onFrame((dt) => this.frame(dt));
+    stage.onFrame((dt, idleTime) => this.frame(dt, idleTime));
     this.refresh();
   }
 
@@ -165,43 +135,22 @@ export class PhoneViewer {
     return da?.parent === b || db?.parent === a;
   }
 
-  private frame(dt: number): boolean {
-    let dirty = false;
-    if (this.hintsPulse > 0) {
-      this.hintsPulse = Math.max(0, this.hintsPulse - dt);
-      dirty = true;
+  private frame(dt: number, idleTime: number): boolean {
+    this.time += dt + idleTime;
+    let animating = this.hints.size > 0 || this.selected !== null;
+    for (const [id, t] of this.flashes) {
+      const nt = t - dt;
+      if (nt <= 0) this.flashes.delete(id);
+      else this.flashes.set(id, nt);
+      animating = true;
     }
-    if (this.selectPulse > 0) {
-      this.selectPulse = Math.max(0, this.selectPulse - dt);
-      dirty = true;
-    }
-    if (this.flashes.size > 0) {
-      this.time += dt;
-      for (const [id, t] of this.flashes) {
-        const nt = t - dt;
-        if (nt <= 0) this.flashes.delete(id);
-        else this.flashes.set(id, nt);
-      }
-      dirty = true;
-    }
-    if (dirty) this.refresh();
-    return this.hintsPulse > 0 || this.selectPulse > 0 || this.flashes.size > 0;
+    if (animating) this.refresh();
+    return animating;
   }
 
   /** Recompute every part's transform and material state from the current state. */
   refresh(): void {
-    if (this._hints.size === 0) {
-      this.hintsPulse = 0;
-    } else if (this.lastHintsSize === 0 && !this.reduceMotion) {
-      this.hintsPulse = HINTS_PULSE_DUR;
-    }
-    this.lastHintsSize = this._hints.size;
-
-    const hintsPulse =
-      this.hintsPulse > 0 ? 0.5 + 0.5 * Math.sin((HINTS_PULSE_DUR - this.hintsPulse) * 4) : 0.5;
-    const selectPulse =
-      this.selectPulse > 0 ? 0.5 + 0.5 * Math.sin((SELECT_PULSE_DUR - this.selectPulse) * 4) : 0.5;
-    const flashPulse = 0.5 + 0.5 * Math.sin(this.time * 4);
+    const pulse = 0.5 + 0.5 * Math.sin(this.time * 4);
     const fades = new Map<string, number>();
     // Pass 1: transforms and removal fade of top-level parts (children inherit both).
     for (const v of this.views.values()) {
@@ -233,18 +182,18 @@ export class PhoneViewer {
 
       let tint: Color | null = null;
       let k = 0;
-      if (this._selected === def.id) {
+      if (this.selected === def.id) {
         tint = TINT.selected;
-        k = 0.06 + 0.05 * selectPulse;
+        k = 0.06 + 0.05 * pulse;
       } else if (this.hover?.id === def.id) {
         tint = this.hover.ok ? TINT.ok : TINT.blocked;
         k = 0.16;
       } else if (this.flashes.has(def.id)) {
         tint = TINT.blocked;
-        k = 0.1 + 0.3 * flashPulse;
-      } else if (this._hints.has(def.id)) {
+        k = 0.1 + 0.3 * pulse;
+      } else if (this.hints.has(def.id)) {
         tint = TINT.ok;
-        k = 0.04 + 0.14 * hintsPulse;
+        k = 0.04 + 0.14 * pulse;
       }
 
       for (const s of v.mats) {
