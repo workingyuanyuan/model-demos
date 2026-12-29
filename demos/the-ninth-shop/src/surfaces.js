@@ -1,8 +1,8 @@
 import * as T from 'three'
-import { asset } from './assets'
+import { loadTexture } from './assets'
 
 export async function surfaceTexture() {
-  const map = await new T.TextureLoader().loadAsync(asset('surfaces.webp'))
+  const map = await loadTexture('surfaces.webp')
   map.wrapS = map.wrapT = T.RepeatWrapping
   map.anisotropy = 4
   return map

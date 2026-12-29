@@ -1,7 +1,7 @@
 import { applyPalette } from './palette'
 import { darkrooms } from './layout'
 import { surfaceTexture, finishOf, applyFinish } from './surfaces'
-import { asset } from './assets'
+import { loadTexture } from './assets'
 import * as T from 'three'
 // Buildings occlude their own interior lights. Avoid evaluating each BRDF on
 // the hundreds of thousands of exterior fragments outside their influence.
@@ -16,7 +16,7 @@ const indoor = T.ShaderChunk.lights_fragment_begin.replace(
 export const sun = new T.Vector3(-0.065, 0.15, -1).normalize()
 export async function light(scene, probes, low, jar) {
   const [tex, finishMap] = await Promise.all([
-    new T.TextureLoader().loadAsync(asset('sky.webp')),
+    loadTexture('sky.webp'),
     surfaceTexture(),
   ])
   tex.colorSpace = T.SRGBColorSpace

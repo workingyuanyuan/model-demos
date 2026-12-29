@@ -1,3 +1,4 @@
+import { preloadTextures } from './assets'
 import { contactShadows } from './contact'
 import { neighborhood } from './neighborhood'
 import { dripLine } from './eaves'
@@ -33,11 +34,22 @@ function progress(value, label) {
   $('#load-percent').textContent = value + '%'
   if ($('#load-status').textContent !== label) $('#load-status').textContent = label
 }
+const STARTUP_TEXTURES = [
+  'facade.webp',
+  'plaster.webp',
+  'film/shrine.webp',
+  'film/wheel.webp',
+  'film/stage.webp',
+  'sky.webp',
+  'surfaces.webp',
+  'asphalt.webp',
+]
 async function stage(value, label) {
   progress(value, label)
   await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
 }
 async function run() {
+  preloadTextures(STARTUP_TEXTURES)
   await stage(3, '啟動繪圖引擎')
   const renderer = new T.WebGLRenderer({ powerPreference: 'high-performance' })
   if (!renderer.extensions.has('EXT_color_buffer_float')) throw Error('需要支援浮點色彩的 WebGL 2')
