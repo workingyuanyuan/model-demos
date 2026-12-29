@@ -32,12 +32,15 @@ export class Stage {
   readonly scene = new Scene();
   readonly camera = new PerspectiveCamera(30, 1, 5, 5000);
   readonly controls: OrbitControls;
-  readonly tweens = new Tweens();
+  readonly tweens = new Tweens(() => this.invalidate());
   private dirty = true;
+  private rafId: number | null = null;
+  private inLoop = false;
   private last = performance.now();
+  private idleTime = 0;
   private insets = { left: 0, right: 0, bottom: 0 };
   private size = { w: 1, h: 1 };
-  private frameHooks: ((dt: number) => boolean)[] = [];
+  private frameHooks: ((dt: number, idleTime: number) => boolean)[] = [];
   onContextLost?: () => void;
 
   constructor(private host: HTMLElement) {
@@ -80,20 +83,51 @@ export class Stage {
     this.controls.minDistance = 60;
     this.controls.maxDistance = 900;
     this.controls.target.set(0, 0, 0);
+    this.controls.addEventListener('start', () => this.invalidate());
     this.controls.addEventListener('change', () => this.invalidate());
 
+    document.addEventListener('visibilitychange', this.onVisibilityChange);
     new ResizeObserver(() => this.resize()).observe(host);
     this.resize();
-    this.renderer.setAnimationLoop(() => this.loop());
+  }
+
+  private onRaf = (): void => {
+    this.loop();
+  };
+
+  private onVisibilityChange = (): void => {
+    if (document.hidden) {
+      if (this.rafId !== null) {
+        cancelAnimationFrame(this.rafId);
+        this.rafId = null;
+      } else {
+        this.idleTime += (performance.now() - this.last) / 1000;
+      }
+      return;
+    }
+    this.last = performance.now();
+    this.schedule();
+  };
+
+  private schedule(fromLoop = false): void {
+    if (this.rafId !== null || this.inLoop || document.hidden) return;
+    if (!fromLoop) {
+      const now = performance.now();
+      this.idleTime += (now - this.last) / 1000;
+      this.last = now;
+    }
+    this.rafId = requestAnimationFrame(this.onRaf);
   }
 
   invalidate(): void {
     this.dirty = true;
+    this.schedule();
   }
 
-  /** Register a per-frame hook; return true from it to keep rendering continuously. */
-  onFrame(fn: (dt: number) => boolean): void {
+  /** The second argument counts visible time spent asleep, for effects with a continuous phase. */
+  onFrame(fn: (dt: number, idleTime: number) => boolean): void {
     this.frameHooks.push(fn);
+    this.schedule();
   }
 
   /** Keep the subject centred in the part of the canvas not covered by panels. */
@@ -125,16 +159,24 @@ export class Stage {
   }
 
   private loop(): void {
+    this.rafId = null;
+    if (document.hidden) return;
+    this.inLoop = true;
     const now = performance.now();
     const dt = Math.min((now - this.last) / 1000, 0.05);
     this.last = now;
     this.tweens.tick(dt);
     const damping = this.controls.enabled ? this.controls.update() : false;
     let keep = false;
-    for (const f of this.frameHooks) keep = f(dt) || keep;
+    for (const f of this.frameHooks) keep = f(dt, this.idleTime) || keep;
+    this.idleTime = 0;
     if (this.dirty || this.tweens.active || damping || keep) {
       this.renderer.render(this.scene, this.camera);
       this.dirty = false;
+    }
+    this.inLoop = false;
+    if (this.dirty || this.tweens.active || damping || keep) {
+      this.schedule(true);
     }
   }
 

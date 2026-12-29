@@ -88,7 +88,7 @@ export class PhoneViewer {
     }
     for (const v of this.views.values()) this.collect(v);
     stage.scene.add(this.root);
-    stage.onFrame((dt) => this.frame(dt));
+    stage.onFrame((dt, idleTime) => this.frame(dt, idleTime));
     this.refresh();
   }
 
@@ -135,8 +135,8 @@ export class PhoneViewer {
     return da?.parent === b || db?.parent === a;
   }
 
-  private frame(dt: number): boolean {
-    this.time += dt;
+  private frame(dt: number, idleTime: number): boolean {
+    this.time += dt + idleTime;
     let animating = this.hints.size > 0 || this.selected !== null;
     for (const [id, t] of this.flashes) {
       const nt = t - dt;
