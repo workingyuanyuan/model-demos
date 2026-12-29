@@ -199,11 +199,11 @@ async function run() {
     finish(camera, adapt * story.fade, !!hdr, story.cut, dt)
     if (hdr && !hdr.present(screen)) {
       fallback()
-      finish(camera, adapt * story.fade, false, story.cut)
+      finish(camera, adapt * story.fade, false, story.cut, 0, true)
     }
     if (story.pending >= 0 || !double.exposed) {
       // HDR uses a packed intermediate. Take a single SDR print for the album.
-      if (hdr) finish(camera, adapt * story.fade, false, story.cut)
+      if (hdr) finish(camera, adapt * story.fade, false, story.cut, 0, true)
       if (story.pending >= 0) story.develop(screen)
       if (!double.exposed) double.expose(screen)
     }
@@ -211,7 +211,9 @@ async function run() {
     requestAnimationFrame(draw)
   }
   await stage(85, '準備繪製街景')
+  renderer.setRenderTarget(target)
   await renderer.compileAsync(scene, camera)
+  renderer.setRenderTarget(null)
   await stage(94, '繪製第一幀')
   last = performance.now()
   draw(last)

@@ -93,10 +93,25 @@ export function post(renderer, target, key) {
       float lengthM=min(d,21.);
       vec3 segment=(b.xyz/b.w-begin)*(lengthM/220.);
       float scatter=0.;
-      for(int i=0;i<64;i++){
-        vec3 q=begin+segment*((float(i)+offset)/64.);
-        if(q.x>0.&&q.x<1.&&q.y>0.&&q.y<1.)
-          scatter+=step(q.z,unpackRGBAToDepth(texture2D(shadowTex,q.xy)));
+      float t0=0.,t1=1.;
+      if(segment.x!=0.){
+        vec2 tx=(vec2(0.,1.)-begin.x)/segment.x;
+        t0=max(t0,min(tx.x,tx.y));
+        t1=min(t1,max(tx.x,tx.y));
+      }else if(begin.x<=0.||begin.x>=1.)t0=2.;
+      if(segment.y!=0.){
+        vec2 ty=(vec2(0.,1.)-begin.y)/segment.y;
+        t0=max(t0,min(ty.x,ty.y));
+        t1=min(t1,max(ty.x,ty.y));
+      }else if(begin.y<=0.||begin.y>=1.)t0=2.;
+      if(t0<t1){
+        int lo=max(0,int(floor(t0*64.-offset)));
+        int hi=min(63,int(ceil(t1*64.-offset)));
+        for(int i=lo;i<=hi;i++){
+          vec3 q=begin+segment*((float(i)+offset)/64.);
+          if(q.x>0.&&q.x<1.&&q.y>0.&&q.y<1.)
+            scatter+=step(q.z,unpackRGBAToDepth(texture2D(shadowTex,q.xy)));
+        }
       }
       float occ=0.;
       if(d<32.){
@@ -123,23 +138,25 @@ export function post(renderer, target, key) {
     vec3 tone(vec3 x){return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
     void main(){
       vec2 p=v-.5;float r=dot(p,p);vec2 uv=.5+p*(.942+.114*r);
-      float d=z(uv);
       vec3 color=texture2D(frame,uv).rgb;
       color.r=texture2D(frame,uv+p*r*.002).r;
       color.b=texture2D(frame,uv-p*r*.002).b;
-      vec2 dim=vec2(textureSize(air,0)),cell=uv*dim;
-      vec3 sum=vec3(0.);
-      float weight=0.;
-      for(int x=-2;x<=2;x++)for(int y=-2;y<=2;y++){
-        vec2 q=floor(cell)+vec2(x,y)+.5;
-        vec4 sampleAir=texture2D(air,q/dim);
-        float w=exp(-.38*dot(q-cell,q-cell)-abs(d-sampleAir.a)/(.05+d*.032));
-        sum+=w*sampleAir.rgb;
-        weight+=w;
+      vec3 f=vec3(0.,1.,0.);
+      if(!archive){
+        float d=z(uv);
+        vec2 dim=vec2(textureSize(air,0)),cell=uv*dim;
+        vec3 sum=vec3(0.);
+        float weight=0.;
+        for(int x=-2;x<=2;x++)for(int y=-2;y<=2;y++){
+          vec2 q=floor(cell)+vec2(x,y)+.5;
+          vec4 sampleAir=texture2D(air,q/dim);
+          float w=exp(-.38*dot(q-cell,q-cell)-abs(d-sampleAir.a)/(.05+d*.032));
+          sum+=w*sampleAir.rgb;
+          weight+=w;
+        }
+        f=(sum+vec3(0.,.001,0.))/(weight+.001);
+        color*=mix(f.y,1.,smoothstep(.28,1.5,max(color.r,color.g)));
       }
-      vec3 f=(sum+vec3(0.,.001,0.))/(weight+.001);
-      color*=mix(f.y,1.,smoothstep(.28,1.5,max(color.r,color.g)));
-      if(archive) f=vec3(0.,1.,0.);
       vec3 b=vec3(0.);
       for(int i=1;i<=5;i++)b+=textureLod(blur,uv,float(i)).rgb;
       color+=b*vec3(.048,.041,.038)+f.r*vec3(1.,.46,.14)+f.b*vec3(1.34,.82,.4);
@@ -158,8 +175,14 @@ export function post(renderer, target, key) {
     renderer.setRenderTarget(destination)
     renderer.render(quad, camera)
   }
-  return function (camera, exposure, hdr, archive, dt = 0) {
+  return function (camera, exposure, hdr, archive, dt = 0, reuse = false) {
     uniforms.archive.value = archive
+    uniforms.exposure.value = exposure
+    uniforms.hdr.value = hdr
+    if (reuse) {
+      draw(camera, resolve, null)
+      return
+    }
     const { width: w, height: h } = target
     bloom.setSize(Math.ceil(w / 4), Math.ceil(h / 4))
     air.setSize(Math.ceil(w / 2), Math.ceil(h / 2))
@@ -171,8 +194,6 @@ export function post(renderer, target, key) {
       .copy(key.shadow.matrix)
       .multiply(camera.matrixWorld)
       .multiply(camera.projectionMatrixInverse)
-    uniforms.exposure.value = exposure
-    uniforms.hdr.value = hdr
     draw(camera, bright, bloom)
     // Re-encoding a print from HDR to SDR must not advance the sensor.
     if (sample < 0 || dt > 0) {
@@ -182,7 +203,7 @@ export function post(renderer, target, key) {
       draw(camera, adjust, meter[sample])
       uniforms.stops.value = meter[sample].texture
     }
-    draw(camera, integrate, air)
+    if (!archive) draw(camera, integrate, air)
     draw(camera, resolve, null)
   }
 }

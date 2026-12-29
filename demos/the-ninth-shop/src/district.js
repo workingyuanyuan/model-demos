@@ -715,7 +715,13 @@ export function district({
       ferry.add(bulb)
       for (const t of [-1, 1]) part(u, 1.968 + t * 0.171, a * 1.684, 0.131, 0.044, 0.121, ink)
     }
-    const name = new T.Mesh(new T.PlaneGeometry(1.626, 0.366), sailName)
+    const nameGeo = new T.PlaneGeometry(1.626, 0.366)
+    if (sailName.uv) {
+      const [ox, oy, rx, ry] = sailName.uv
+      const uv = nameGeo.attributes.uv
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * rx + ox, uv.getY(i) * ry + oy)
+    }
+    const name = new T.Mesh(nameGeo, sailName.material || sailName)
     name.position.set(-0.912, 2.466, 1.553 * a)
     name.rotation.y = a < 0 ? pi : 0
     ferry.add(name)

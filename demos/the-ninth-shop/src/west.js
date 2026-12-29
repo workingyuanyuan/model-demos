@@ -56,36 +56,61 @@ export function west({
     12,
   )
   // The paper transmits less light at the wire hoops and the two collars.
-  // Share three sleeves per colour and dim them all with the stage event.
+  // Share one vertical texture atlas across the three patterns and dim them
+  // all with the stage event.
+  const paperPad = 4,
+    paperCH = 256 + paperPad * 2,
+    paperH = 3 * paperCH
+  const paperAtlas = canvasTexture(512, paperH, (g, w) => {
+    for (let i = 0; i < 3; i++) {
+      const y0 = i * paperCH
+      g.save()
+      g.fillStyle = '#746553'
+      g.fillRect(0, y0, w, paperPad)
+      g.fillStyle = '#a48266'
+      g.fillRect(0, y0 + paperPad + 256, w, paperPad)
+      g.translate(0, y0 + paperPad)
+      g.beginPath()
+      g.rect(0, 0, w, 256)
+      g.clip()
+      const fade = g.createLinearGradient(0, 0, 0, 256)
+      fade.addColorStop(0, '#746553')
+      fade.addColorStop(0.24, '#e4d3be')
+      fade.addColorStop(0.58, '#fffdf0')
+      fade.addColorStop(1, '#a48266')
+      g.fillStyle = fade
+      g.fillRect(0, 0, w, 256)
+      if (i !== 1) {
+        g.font = 'bold 96px "Noto Serif CJK JP",serif'
+        g.textAlign = 'center'
+        g.fillStyle = '#341512'
+        for (const u of [128, 384]) g.fillText(i ? '市' : '祭', u, 167)
+      }
+      for (let y = 7; y < 256; y += 16) {
+        g.fillStyle = '#371e1677'
+        g.fillRect(0, y, w, 2)
+        g.fillStyle = '#ffefba35'
+        g.fillRect(0, y + 2, w, 1)
+      }
+      g.fillStyle = '#5020122a'
+      g.fillRect(0, 0, 10, 256)
+      g.restore()
+    }
+  })
+  const lamps = [0, 1, 2].map((i) => {
+    const g = lamp.clone()
+    const uv = g.attributes.uv
+    const oy = 1 - (i * paperCH + paperPad + 256) / paperH,
+      ry = 256 / paperH
+    for (let j = 0; j < uv.count; j++) uv.setY(j, uv.getY(j) * ry + oy)
+    return g
+  })
   const shades = new Map(
     [ivory, silk].map((base) => [
       base,
-      [1, 0.69, 0.41].map((power, i) => {
-        const paper = canvasTexture(512, 256, (g, w, h) => {
-          const fade = g.createLinearGradient(0, 0, 0, h)
-          fade.addColorStop(0, '#746553')
-          fade.addColorStop(0.24, '#e4d3be')
-          fade.addColorStop(0.58, '#fffdf0')
-          fade.addColorStop(1, '#a48266')
-          g.fillStyle = fade
-          g.fillRect(0, 0, w, h)
-          if (i !== 1) {
-            g.font = 'bold 96px "Noto Serif CJK JP",serif'
-            g.textAlign = 'center'
-            g.fillStyle = '#341512'
-            for (const u of [128, 384]) g.fillText(i ? '市' : '祭', u, 167)
-          }
-          for (let y = 7; y < h; y += 16) {
-            g.fillStyle = '#371e1677'
-            g.fillRect(0, y, w, 2)
-            g.fillStyle = '#ffefba35'
-            g.fillRect(0, y + 2, w, 1)
-          }
-          g.fillStyle = '#5020122a'
-          g.fillRect(0, 0, 10, h)
-        })
+      [1, 0.69, 0.41].map((power) => {
         const m = base.clone()
-        m.map = m.emissiveMap = paper
+        m.map = m.emissiveMap = paperAtlas
         m.emissive.multiplyScalar(power)
         return m
       }),
@@ -94,7 +119,7 @@ export function west({
   function lantern(x, top, z, r, m) {
     const variants = shades.get(m)
     const choice = Math.floor(Math.abs(79 * Math.sin(x * 17 + z * 31 + top))) % 3
-    const body = add(lamp, variants?.[choice] ?? m, x, top - 1.35 * r, z)
+    const body = add(variants ? lamps[choice] : lamp, variants?.[choice] ?? m, x, top - 1.35 * r, z)
     body.rotation.y = pi * 0.5 + 0.4 * Math.sin(x + z)
     body.scale.setScalar(r)
     for (const y of [0.12, 2.58]) post(x, top - y * r, z, r * 0.64, 0.26 * r, ink)

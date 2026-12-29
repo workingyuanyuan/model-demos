@@ -46,8 +46,20 @@ export async function photoShop({ scene, block }) {
     return o
   }
   const box = (...args) => mesh(cube, ...args)
+  const uvPlanes = new Map()
+  function subPlane(ox, oy, rx, ry) {
+    const key = `${ox},${oy},${rx},${ry}`
+    let g = uvPlanes.get(key)
+    if (!g) {
+      g = plane.clone()
+      const uv = g.attributes.uv
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * rx + ox, uv.getY(i) * ry + oy)
+      uvPlanes.set(key, g)
+    }
+    return g
+  }
   const panel = (m, x, y, z, a, b, angle = 0) => {
-    const o = mesh(plane, m, x, y, z, a, b, 1)
+    const o = mesh(m.uv ? subPlane(...m.uv) : plane, m.material || m, x, y, z, a, b, 1)
     o.rotation.y = angle
     return o
   }
@@ -65,21 +77,57 @@ export async function photoShop({ scene, block }) {
     m.userData.indoor = true
     return m
   }
+  const cardPad = 4,
+    cardCW = 768 + cardPad * 2,
+    cardCH = 296 + cardPad * 2,
+    cardCols = 4,
+    cardRows = 5
+  const cardCanvas = document.createElement('canvas')
+  cardCanvas.width = cardCols * cardCW
+  cardCanvas.height = cardRows * cardCH
+  const cardCtx = cardCanvas.getContext('2d')
+  const cardMap = new T.CanvasTexture(cardCanvas)
+  cardMap.colorSpace = T.SRGBColorSpace
+  cardMap.anisotropy = 8
+  const cardMats = new Map(),
+    cardCache = new Map()
+  let cardCount = 0
   function card(bg, fg, a, b, emission = 0.09) {
-    return paint(
-      canvasTexture(768, 296, (g) => {
-        g.fillStyle = bg
-        g.fillRect(0, 0, 768, 296)
-        g.fillStyle = fg
-        g.textAlign = 'center'
-        g.font = 'bold 112px "Noto Sans CJK JP",sans-serif'
-        g.fillText(a, 384, 150, 696)
-        g.fillRect(33, 184, 702, 3)
-        g.font = 'bold 51px monospace'
-        g.fillText(b, 384, 256, 695)
-      }),
-      emission,
-    )
+    const key = `${bg}\0${fg}\0${a}\0${b}\0${emission}`
+    if (cardCache.has(key)) return cardCache.get(key)
+    const idx = cardCount++
+    const col = idx % cardCols,
+      row = Math.floor(idx / cardCols)
+    const x0 = col * cardCW,
+      y0 = row * cardCH
+    cardCtx.save()
+    cardCtx.fillStyle = bg
+    cardCtx.fillRect(x0, y0, cardCW, cardCH)
+    cardCtx.translate(x0 + cardPad, y0 + cardPad)
+    cardCtx.beginPath()
+    cardCtx.rect(0, 0, 768, 296)
+    cardCtx.clip()
+    cardCtx.fillStyle = fg
+    cardCtx.textAlign = 'center'
+    cardCtx.font = 'bold 112px "Noto Sans CJK JP",sans-serif'
+    cardCtx.fillText(a, 384, 150, 696)
+    cardCtx.fillRect(33, 184, 702, 3)
+    cardCtx.font = 'bold 51px monospace'
+    cardCtx.fillText(b, 384, 256, 695)
+    cardCtx.restore()
+    cardMap.needsUpdate = true
+    if (!cardMats.has(emission)) cardMats.set(emission, paint(cardMap, emission))
+    const entry = {
+      material: cardMats.get(emission),
+      uv: [
+        (x0 + cardPad) / cardCanvas.width,
+        1 - (y0 + cardPad + 296) / cardCanvas.height,
+        768 / cardCanvas.width,
+        296 / cardCanvas.height,
+      ],
+    }
+    cardCache.set(key, entry)
+    return entry
   }
   // Different numbers on each slip and price card, batched as one
   // material per sheet. Leave a gutter for the smaller mip levels.

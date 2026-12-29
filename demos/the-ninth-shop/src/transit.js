@@ -40,6 +40,62 @@ export function transit() {
       g.fillRect(0, 0, 1, 1)
     }),
   })
+  const labelPad = 4,
+    labelCW = 512 + labelPad * 2,
+    labelCH = 128 + labelPad * 2,
+    labelCols = 4,
+    labelRows = 4
+  const labelCanvas = document.createElement('canvas')
+  labelCanvas.width = labelCols * labelCW
+  labelCanvas.height = labelRows * labelCH
+  const labelCtx = labelCanvas.getContext('2d')
+  const labelMap = new T.CanvasTexture(labelCanvas)
+  labelMap.colorSpace = T.SRGBColorSpace
+  labelMap.anisotropy = 4
+  const labelMats = new Map(),
+    labelCache = new Map()
+  let labelCount = 0
+  function label(str, bg, fg, shine = 0) {
+    const key = `${str}\0${bg}\0${fg}\0${shine}`
+    if (labelCache.has(key)) return labelCache.get(key)
+    const idx = labelCount++
+    const col = idx % labelCols,
+      row = Math.floor(idx / labelCols)
+    const x0 = col * labelCW,
+      y0 = row * labelCH
+    labelCtx.save()
+    labelCtx.fillStyle = bg
+    labelCtx.fillRect(x0, y0, labelCW, labelCH)
+    labelCtx.translate(x0 + labelPad, y0 + labelPad)
+    labelCtx.font = 'bold 88px "Noto Sans CJK JP", sans-serif'
+    labelCtx.textAlign = 'center'
+    labelCtx.textBaseline = 'middle'
+    labelCtx.fillStyle = fg
+    labelCtx.fillText(str, 256, 64, 498)
+    labelCtx.restore()
+    labelMap.needsUpdate = true
+    if (!labelMats.has(shine))
+      labelMats.set(
+        shine,
+        new T.MeshStandardMaterial({
+          map: labelMap,
+          emissiveMap: labelMap,
+          emissive: 0xffecd8,
+          emissiveIntensity: shine,
+        }),
+      )
+    const entry = {
+      material: labelMats.get(shine),
+      uv: [
+        (x0 + labelPad) / labelCanvas.width,
+        1 - (y0 + labelPad + 128) / labelCanvas.height,
+        512 / labelCanvas.width,
+        128 / labelCanvas.height,
+      ],
+    }
+    labelCache.set(key, entry)
+    return entry
+  }
   function vehicle(type, length, width, radius, axles, lane, sign, phase) {
     const bus = type === 'bus',
       truck = type === 'truck',
@@ -91,25 +147,14 @@ export function transit() {
       }
       bins.clear()
     }
-    function label(str, bg, fg, shine = 0) {
-      const map = canvas(512, 128, (g, w, h) => {
-        g.fillStyle = bg
-        g.fillRect(0, 0, w, h)
-        g.font = 'bold 88px "Noto Sans CJK JP", sans-serif'
-        g.textAlign = 'center'
-        g.textBaseline = 'middle'
-        g.fillStyle = fg
-        g.fillText(str, w / 2, h / 2, w - 14)
-      })
-      return new T.MeshStandardMaterial({
-        map,
-        emissiveMap: map,
-        emissive: 0xffecd8,
-        emissiveIntensity: shine,
-      })
-    }
     function decal(m, x, y, z, w, h, angle) {
-      add(new T.PlaneGeometry(w, h), 0xffffff, x, y, z, m, 0, 0, angle)
+      const geo = new T.PlaneGeometry(w, h)
+      if (m.uv) {
+        const [ox, oy, rx, ry] = m.uv
+        const uv = geo.attributes.uv
+        for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * rx + ox, uv.getY(i) * ry + oy)
+      }
+      add(geo, 0xffffff, x, y, z, m.material || m, 0, 0, angle)
     }
     // Build both tyres on an axle in local coordinates so they rotate as one.
     for (const x of axles) {

@@ -83,16 +83,28 @@ export async function street(scene, block, stage) {
     c.y -= 2 * sag
     add(new T.TubeGeometry(new T.QuadraticBezierCurve3(vec(...a), c, vec(...b)), 16, r, 5), wire, 0, 0, 0)
   }
-  function label(text, bg, fg, lit = 0, vertical = true) {
-    const c = document.createElement('canvas'),
-      ctx = c.getContext('2d')
-    c.width = vertical ? 192 : 768
-    c.height = vertical ? 768 : 192
+  function makeLabelAtlas(cols, rows, w, h) {
+    const pad = 4,
+      cellW = w + pad * 2,
+      cellH = h + pad * 2
+    const c = document.createElement('canvas')
+    c.width = cols * cellW
+    c.height = rows * cellH
+    const ctx = c.getContext('2d')
+    const map = new T.CanvasTexture(c)
+    map.colorSpace = T.SRGBColorSpace
+    map.anisotropy = 8
+    return { ctx, map, cols, rows, w, h, pad, cellW, cellH, count: 0, mats: new Map() }
+  }
+  const hLabels = makeLabelAtlas(4, 12, 768, 192)
+  const vLabels = makeLabelAtlas(8, 2, 192, 768)
+  const labelCache = new Map()
+  function drawLabel(ctx, w, h, text, bg, fg, vertical) {
     ctx.fillStyle = bg
-    ctx.fillRect(0, 0, c.width, c.height)
+    ctx.fillRect(0, 0, w, h)
     ctx.lineWidth = 5
     ctx.strokeStyle = fg
-    ctx.strokeRect(11, 11, c.width - 22, c.height - 22)
+    ctx.strokeRect(11, 11, w - 22, h - 22)
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     ctx.fillStyle = fg
@@ -102,34 +114,96 @@ export async function street(scene, block, stage) {
         ctx.fillText(v, 96, 390 + (i - (text.length - 1) / 2) * Math.min(162, 665 / text.length), 155),
       )
     else ctx.fillText(text, 384, 100, 680)
+  }
+  function label(text, bg, fg, lit = 0, vertical = true) {
+    const cacheKey = `${text}\0${bg}\0${fg}\0${lit}\0${vertical}`
+    if (labelCache.has(cacheKey)) return labelCache.get(cacheKey)
+    const sheet = vertical ? vLabels : hLabels
+    if (sheet.count < sheet.cols * sheet.rows) {
+      const idx = sheet.count++
+      const col = idx % sheet.cols,
+        row = Math.floor(idx / sheet.cols)
+      const x0 = col * sheet.cellW,
+        y0 = row * sheet.cellH
+      const { ctx, w, h, pad } = sheet
+      ctx.save()
+      ctx.fillStyle = bg
+      ctx.fillRect(x0, y0, sheet.cellW, sheet.cellH)
+      ctx.translate(x0 + pad, y0 + pad)
+      ctx.beginPath()
+      ctx.rect(0, 0, w, h)
+      ctx.clip()
+      drawLabel(ctx, w, h, text, bg, fg, vertical)
+      ctx.restore()
+      sheet.map.needsUpdate = true
+      if (!sheet.mats.has(lit))
+        sheet.mats.set(
+          lit,
+          mat(0xffffff, {
+            map: sheet.map,
+            emissive: 0xffffff,
+            emissiveMap: sheet.map,
+            emissiveIntensity: lit,
+          }),
+        )
+      const cw = sheet.cols * sheet.cellW,
+        ch = sheet.rows * sheet.cellH
+      const entry = {
+        material: sheet.mats.get(lit),
+        uv: [(x0 + pad) / cw, 1 - (y0 + pad + h) / ch, w / cw, h / ch],
+      }
+      labelCache.set(cacheKey, entry)
+      return entry
+    }
+    const c = document.createElement('canvas')
+    c.width = vertical ? 192 : 768
+    c.height = vertical ? 768 : 192
+    drawLabel(c.getContext('2d'), c.width, c.height, text, bg, fg, vertical)
     const map = new T.CanvasTexture(c)
     map.colorSpace = T.SRGBColorSpace
     map.anisotropy = 8
-    return mat(0xffffff, { map, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: lit })
+    const m = mat(0xffffff, { map, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: lit })
+    labelCache.set(cacheKey, m)
+    return m
+  }
+  const uvPlanes = new Map()
+  function subPlane(ox, oy, rx, ry) {
+    const key = `${ox},${oy},${rx},${ry}`
+    let g = uvPlanes.get(key)
+    if (!g) {
+      g = plane.clone()
+      const uv = g.attributes.uv
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * rx + ox, uv.getY(i) * ry + oy)
+      uvPlanes.set(key, g)
+    }
+    return g
   }
   function panel(x, y, z, w, h, m, yaw = 0) {
-    const o = add(plane, m, x, y, z, yaw)
+    const o = add(m.uv ? subPlane(...m.uv) : plane, m.material || m, x, y, z, yaw)
     o.scale.set(w, h, 1)
     o.castShadow = false
     return o
   }
-  function atlas(map, id, rows) {
-    const t = map.clone()
-    t.repeat.set(0.49, 0.966 / rows)
-    t.offset.set((id % 2) * 0.5 + 0.005, 1 - (1 + (id >> 1) - 0.017) / rows)
-    t.needsUpdate = true
-    return mat(0xffffff, {
-      map: t,
-      emissiveMap: t,
-      emissive: 0xffffff,
-      emissiveIntensity: 0.065,
-      roughness: 0.7,
-    })
-  }
-  const upper = Array.from({ length: 6 }, (_, i) => atlas(facade, i, 3))
+  const facadeMat = mat(0xffffff, {
+    map: facade,
+    emissiveMap: facade,
+    emissive: 0xffffff,
+    emissiveIntensity: 0.065,
+    roughness: 0.7,
+  })
+  const upper = Array.from({ length: 6 }, (_, id) => ({
+    map: facade,
+    material: facadeMat,
+    uv: [(id % 2) * 0.5 + 0.005, 1 - (1 + (id >> 1) - 0.017) / 3, 0.49, 0.966 / 3],
+  }))
   const animations = []
   const names = { produce, books, laundry, barber, ramen, izakaya, records }
   const tints = [0x97c0ca, 0xb3a095, 0x916f60, 0xc7ad8d, 0xd0dae1, 0x7b6454]
+  const tintedFacades = tints.map((c) => {
+    const m = facadeMat.clone()
+    m.color.set(c).lerp(cream.color, 0.56)
+    return m
+  })
   function building([name, x, z, title, style, stories], index) {
     const side = Math.sign(x),
       yaw = (-side * pi) / 2,
@@ -158,14 +232,10 @@ export async function street(scene, block, stage) {
     for (let k = 0; k < stories; k++) {
       const setback = k * 1.18 + (index === 6 ? 0.49 : 0)
       const h = k ? 3.24 : height
-      const face = upper[(style + k) % 6].clone()
-      face.color.set(tints[(index + k) % 6]).lerp(cream.color, 0.56)
-      face.map = face.map.clone()
-      if (h < 4.6) {
-        face.map.repeat.y *= 0.49
-        face.map.offset.y += (index % 2) * 0.164
-      }
-      face.emissiveMap = face.map
+      const baseUV = upper[(style + k) % 6].uv
+      const uv =
+        h < 4.6 ? [baseUV[0], baseUV[1] + (index % 2) * 0.164, baseUV[2], baseUV[3] * 0.49] : baseUV
+      const face = { material: tintedFacades[(index + k) % 6], uv }
       box(X(-(depth + setback) / 2), y + h / 2, z, depth - setback, h, w, style === 2 ? brick : tile)
       panel(X(0.012 - setback), y + h / 2, z, w - 0.02, h, face, yaw)
       for (const s of [-1, 1]) {
@@ -471,7 +541,7 @@ export async function street(scene, block, stage) {
   const headboard = label('区間快速　浅草', '#131818', '#f9bb55', 1.83, false)
   const body = (x, y, z, w, h, d, m) => box(x, y, -35 + z, w, h, d, m, 0, train)
   function board(x, y, z, w, h, m, yaw) {
-    const o = add(plane, m, x, y, -35 + z, yaw, train)
+    const o = add(m.uv ? subPlane(...m.uv) : plane, m.material || m, x, y, -35 + z, yaw, train)
     o.scale.set(w, h, 1)
     o.castShadow = false
   }
@@ -554,10 +624,30 @@ const litWindow = new T.MeshStandardMaterial({ color: 0xd9cbb5, emissive: 0xffcd
 export function batch(scene) {
   scene.updateMatrixWorld(true)
   const groups = new Map(),
+    instancedGroups = new Map(),
     remove = []
   const pick = palette()
+  const instCenter = new T.Vector3()
   scene.traverse((o) => {
-    if (o.userData.moving || !o.isMesh || o.material.transparent || o.isInstancedMesh) return
+    if (o.userData.moving || !o.isMesh || o.material.transparent) return
+    if (o.isInstancedMesh) {
+      if (!scene.isScene || o.name === 'wheel gondolas') return
+      o.computeBoundingBox()
+      o.boundingBox.getCenter(instCenter).applyMatrix4(o.matrixWorld)
+      const cell = [Math.floor(instCenter.x / 64), Math.floor(instCenter.z / 64)]
+      const key = [
+        o.geometry.uuid,
+        o.material.uuid,
+        o.castShadow,
+        o.receiveShadow,
+        !!o.instanceColor,
+        !!o.userData.skipGI,
+        cell,
+      ].join('|')
+      if (!instancedGroups.has(key)) instancedGroups.set(key, [])
+      instancedGroups.get(key).push(o)
+      return
+    }
     // A single city-wide material batch defeats frustum culling in every
     // view, including the virtual cameras. Retain metre-space finish UVs.
     const e = o.matrixWorld.elements
@@ -570,6 +660,36 @@ export function batch(scene) {
     if (!groups.has(key)) groups.set(key, { material, items: [] })
     groups.get(key).items.push(o)
   })
+  const instMatrix = new T.Matrix4(),
+    instColor = new T.Color()
+  for (const items of instancedGroups.values()) {
+    if (items.length < 2) continue
+    const first = items[0]
+    const total = items.reduce((n, o) => n + o.count, 0)
+    const merged = new T.InstancedMesh(first.geometry, first.material, total)
+    merged.castShadow = first.castShadow
+    merged.receiveShadow = first.receiveShadow
+    if (first.userData.skipGI) merged.userData.skipGI = true
+    let idx = 0
+    for (const o of items) {
+      for (let i = 0; i < o.count; i++) {
+        o.getMatrixAt(i, instMatrix)
+        instMatrix.premultiply(o.matrixWorld)
+        merged.setMatrixAt(idx, instMatrix)
+        if (o.instanceColor) {
+          o.getColorAt(i, instColor)
+          merged.setColorAt(idx, instColor)
+        }
+        idx++
+      }
+    }
+    merged.instanceMatrix.needsUpdate = true
+    if (merged.instanceColor) merged.instanceColor.needsUpdate = true
+    merged.computeBoundingBox()
+    merged.computeBoundingSphere()
+    scene.add(merged)
+    remove.push(...items)
+  }
   for (const { items, material } of packets(groups.values(), scene.isScene)) {
     if (items.length < 2) continue
     const ranges = []

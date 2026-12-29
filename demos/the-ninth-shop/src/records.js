@@ -64,11 +64,28 @@ export function records(scene, block, animations = []) {
     '#a37d5f',
     '#a4bba9',
   ]
-  const sleeves = Array.from({ length: 32 }, (_, i) =>
-    print(
-      256,
-      256,
-      (g) => {
+  const sleevePad = 2,
+    sleeveCell = 256 + sleevePad * 2,
+    sleeveCols = 8,
+    sleeveRows = 4
+  const sleeveW = sleeveCols * sleeveCell,
+    sleeveH = sleeveRows * sleeveCell
+  const sleeveMat = print(
+    sleeveW,
+    sleeveH,
+    (g) => {
+      for (let i = 0; i < 32; i++) {
+        const col = i % sleeveCols,
+          row = Math.floor(i / sleeveCols)
+        const x0 = col * sleeveCell,
+          y0 = row * sleeveCell
+        g.save()
+        g.fillStyle = i === 8 ? '#ffdea0' : palette[i % 10]
+        g.fillRect(x0, y0, sleeveCell, sleeveCell)
+        g.translate(x0 + sleevePad, y0 + sleevePad)
+        g.beginPath()
+        g.rect(0, 0, 256, 256)
+        g.clip()
         g.fillStyle = palette[i % 10]
         g.fillRect(0, 0, 256, 256)
         for (let j = 0; j < 6; j++) {
@@ -150,12 +167,13 @@ export function records(scene, block, animations = []) {
           for (const x of [23, 96]) g.fillRect(x, 116, 10, 91)
           g.fillRect(5, 111, 120, 11)
           g.fillRect(14, 131, 103, 7)
-          for (let i = 0; i < 9; i++) circle(24 + 26 * i, 222, 8, i % 2 ? paper : sun)
+          for (let k = 0; k < 9; k++) circle(24 + 26 * k, 222, 8, k % 2 ? paper : sun)
           g.font = 'bold 14px Georgia'
           g.fillStyle = ink
           g.fillText('MELLOW', 9, 20)
           g.fillText('MR-09', 9, 36)
-          return
+          g.restore()
+          continue
         }
         g.fillStyle = '#f9ecc9'
         g.fillRect(6, 184, 53, 25)
@@ -168,10 +186,24 @@ export function records(scene, block, animations = []) {
           g.fillStyle = rand() < 0.5 ? '#0002' : '#fff2'
           g.fillRect(rand() * 256, rand() * 256, 1, 1)
         }
-      },
-      0.13,
-    ),
+        g.restore()
+      }
+    },
+    0.13,
   )
+  const sleeveGeos = Array.from({ length: 32 }, (_, i) => {
+    const col = i % sleeveCols,
+      row = Math.floor(i / sleeveCols)
+    const ox = (col * sleeveCell + sleevePad) / sleeveW,
+      rx = 256 / sleeveW
+    const oy = 1 - (row * sleeveCell + sleevePad + 256) / sleeveH,
+      ry = 256 / sleeveH
+    const g = cube.clone()
+    const uv = g.attributes.uv
+    for (let j = 0; j < uv.count; j++) uv.setXY(j, uv.getX(j) * rx + ox, uv.getY(j) * ry + oy)
+    return g
+  })
+  const sleeve = (idx, ...args) => mesh(sleeveGeos[idx], sleeveMat, ...args)
   // Only the copy in the front window has the special sleeve.
   function stock() {
     const index = Math.floor(rand() * 32)
@@ -294,21 +326,44 @@ export function records(scene, block, animations = []) {
   }
   veneer(ash, '#b4865a')
   veneer(oak, '#94532e')
-  const genres = ['歌 謡 曲', 'JAZZ', '和 モ ノ', 'ROCK', 'SOUL', 'CLASSIC'].map((name) =>
-    print(
-      320,
-      91,
-      (g, w, h) => {
-        g.fillStyle = '#e6ce98'
-        g.fillRect(0, 0, w, h)
+  const genreNames = ['歌 謡 曲', 'JAZZ', '和 モ ノ', 'ROCK', 'SOUL', 'CLASSIC']
+  const genrePad = 4,
+    genreCW = 320 + genrePad * 2,
+    genreCH = 91 + genrePad * 2
+  const genreW = 3 * genreCW,
+    genreH = 2 * genreCH
+  const genreMat = print(
+    genreW,
+    genreH,
+    (g) => {
+      g.fillStyle = '#e6ce98'
+      g.fillRect(0, 0, genreW, genreH)
+      genreNames.forEach((name, i) => {
+        const x0 = (i % 3) * genreCW + genrePad,
+          y0 = Math.floor(i / 3) * genreCH + genrePad
+        g.save()
+        g.translate(x0, y0)
         g.fillStyle = '#34231a'
         g.textAlign = 'center'
         g.font = 'bold 43px Georgia'
         g.fillText(name, 160, 60, 282)
-      },
-      0.09,
-    ),
+        g.restore()
+      })
+    },
+    0.09,
   )
+  const genreGeos = genreNames.map((_, i) => {
+    const col = i % 3,
+      row = Math.floor(i / 3)
+    const ox = (col * genreCW + genrePad) / genreW,
+      rx = 320 / genreW
+    const oy = 1 - (row * genreCH + genrePad + 91) / genreH,
+      ry = 91 / genreH
+    const g = plane.clone()
+    const uv = g.attributes.uv
+    for (let j = 0; j < uv.count; j++) uv.setXY(j, uv.getX(j) * rx + ox, uv.getY(j) * ry + oy)
+    return g
+  })
   const rounded = (m, x, y, z, w, h, d, r = 0.014) =>
     mesh(new RoundedBoxGeometry(w, h, d, 1, r), m, x, y, z, 1, 1, 1)
   const planks = print(1024, 1024, (g) => {
@@ -339,7 +394,7 @@ export function records(scene, block, animations = []) {
     solid(oak, s * 2.34, 0.5, -0.55, 2.58, 0.91, 0.57)
     for (let j = 0; j < 6; j++) {
       const x = s * (1.31 + 0.406 * j)
-      box(sleeves[j + (s > 0 ? 6 : 0)], x, 1.13, -0.45, 0.35, 0.35, 0.027).rotation.x = -0.16
+      sleeve(j + (s > 0 ? 6 : 0), x, 1.13, -0.45, 0.35, 0.35, 0.027).rotation.x = -0.16
       box(gold, x, 1.93, -0.42, 0.014, 1.24, 0.014)
       mesh(vinyl, black, x, 1.83, -0.42, 1, 1, 1).rotation.x = Math.PI / 2
       mesh(vinyl, j % 2 ? maroon : kraft, x, 1.83, -0.406, 0.35, 0.75, 0.35).rotation.x = Math.PI / 2
@@ -350,7 +405,7 @@ export function records(scene, block, animations = []) {
       box(ash, s * 3.21, y, -3.97, 0.68, 0.035, 4.95)
       for (let k = 0; k < 13; k++) {
         const z = -1.72 - k * 0.37
-        box(sleeves[stock()], s * 2.91, y + 0.18, z, 0.332, 0.33, 0.038, (-s * Math.PI) / 2)
+        sleeve(stock(), s * 2.91, y + 0.18, z, 0.332, 0.33, 0.038, (-s * Math.PI) / 2)
       }
     }
     const center = s * 1.67
@@ -364,8 +419,8 @@ export function records(scene, block, animations = []) {
         const front = -1.903 - k * 0.632
         box(kraft, x, 1.013, front + 0.046, 0.322, 0.363, 0.011).rotation.x = -0.09
         box(black, x, 1.198, front + 0.033, 0.192, 0.063, 0.018)
-        mesh(plane, genres[j + (s > 0 ? 3 : 0)], x, 1.198, front + 0.043, 0.181, 0.052, 1)
-        box(sleeves[stock()], x, 1.013, front + 0.056, 0.322, 0.322, 0.007).rotation.x = -0.09
+        mesh(genreGeos[j + (s > 0 ? 3 : 0)], genreMat, x, 1.198, front + 0.043, 0.181, 0.052, 1)
+        sleeve(stock(), x, 1.013, front + 0.056, 0.322, 0.322, 0.007).rotation.x = -0.09
         for (let l = 0; l < 28; l++) {
           const color = [ash, black, kraft, wall, maroon, white][Math.floor(rand() * 6)]
           const z = front + 0.028 - l * 0.0211
@@ -374,7 +429,7 @@ export function records(scene, block, animations = []) {
         }
       }
       box(gold, x, 0.78, -1.747, 0.198, 0.075, 0.011)
-      mesh(plane, genres[j + (s > 0 ? 3 : 0)], x, 0.78, -1.74, 0.174, 0.054, 1)
+      mesh(genreGeos[j + (s > 0 ? 3 : 0)], genreMat, x, 0.78, -1.74, 0.174, 0.054, 1)
       box(ash, x, 0.427, -1.761, 0.331, 0.574, 0.037)
       box(black, x, 0.573, -1.731, 0.132, 0.035, 0.031)
       box(gold, x, 0.581, -1.714, 0.139, 0.022, 0.013)
@@ -467,7 +522,7 @@ export function records(scene, block, animations = []) {
   for (let k = -10; k <= 10; k++) box(felt, k * 0.036, 1.52, -5.2, 0.02, 0.01, 0.289)
   box(ash, 0, 2.94, -0.1, 7.5, 0.76, 0.38)
   mesh(plane, sign, 0, 2.94, 0.097, 7.38, 0.676, 1)
-  for (let j = 0; j < 5; j++) box(sleeves[j + 11], (j - 2) * 0.815, 2.06, -6.812, 0.73, 0.73, 0.055)
+  for (let j = 0; j < 5; j++) sleeve(j + 11, (j - 2) * 0.815, 2.06, -6.812, 0.73, 0.73, 0.055)
   const light = new T.PointLight(0xffd796, 8, 6)
   light.position.set(0, 2.71, -3)
   scene.add(light)

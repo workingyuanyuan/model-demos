@@ -142,14 +142,18 @@ export async function light(scene, probes, low, jar) {
     vec3 p=cameraPosition-(vec4(vViewPosition,0.)*viewMatrix).xyz;
     vec3 n=inverseTransformDirection(normal,viewMatrix);
     vec3 uvw=(p+n*.32+vec3(14.,0.,30.))/vec3(28.,12.,54.);
-    vec4 bounce=texture(gi,uvw);
-    float fade=smoothstep(.44,.52,max(abs(uvw.z-.5),abs(uvw.x-.5)));
-    vec3 block=(p+n*1.04+vec3(148.,0.,52.))/vec3(296.,16.,100.);
-    vec4 area=texture(cityGI,block);
-    float high=smoothstep(.74,1.,block.y);
-    area=mix(vec4(area.rgb*.76,.09+.86*area.a),vec4(0.,0.,0.,.76),high);
-    bounce=mix(bounce,area,max(fade,smoothstep(.77,.99,uvw.y)));
+    float cityMix=max(smoothstep(.44,.52,max(abs(uvw.z-.5),abs(uvw.x-.5))),smoothstep(.77,.99,uvw.y));
+    vec4 bounce=cityMix<1.?texture(gi,uvw):vec4(0.);
+    if(cityMix>0.){
+      vec3 block=(p+n*1.04+vec3(148.,0.,52.))/vec3(296.,16.,100.);
+      vec4 area=texture(cityGI,block);
+      float high=smoothstep(.74,1.,block.y);
+      area=mix(vec4(area.rgb*.76,.09+.86*area.a),vec4(0.,0.,0.,.76),high);
+      bounce=mix(bounce,area,cityMix);
+    }
+    if(abs(p.z-28.)<5.6 && p.y<5.7){
     ${rooms}
+    }
     float openSky=bounce.a;
     irradiance+=PI*(bounce.rgb*2.+vec3(.035,.045,.07)+vec3(.54,.68,1.)*openSky*(.75+.33*n.y));
     radiance+=vec3(.31,.39,.55)*(.18+openSky);
