@@ -17,6 +17,8 @@ export class Tweens {
   /** Global duration multiplier (reduced motion). */
   speed = 1;
 
+  constructor(private onStart?: () => void) {}
+
   get active(): boolean {
     return this.list.length > 0;
   }
@@ -31,6 +33,7 @@ export class Tweens {
         return;
       }
       this.list.push({ t: 0, dur: d, ease: opts.ease ?? easeInOut, update, resolve, key: opts.key });
+      this.onStart?.();
     });
   }
 

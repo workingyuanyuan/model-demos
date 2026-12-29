@@ -78,6 +78,7 @@ export class App {
     this.stage.tweens.speed = this.reduceMotion ? 0.25 : 1;
     this.stage.onContextLost = () => this.toast('3D 繪圖暫時中斷，請重新整理頁面。', 8000);
     this.viewer = new PhoneViewer(model, this.stage, objs);
+    this.viewer.reduceMotion = this.reduceMotion;
     this.viewer.hints = new Set(model.parts.filter((p) => this.assembly.canRemove(p.id)).map((p) => p.id));
     this.bindPointer();
     this.bindKeys();
