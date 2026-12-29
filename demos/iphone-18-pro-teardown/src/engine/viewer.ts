@@ -1,15 +1,19 @@
 import {
   Box3,
   Color,
+  FrontSide,
   Group,
+  Matrix4,
   Mesh,
   MeshStandardMaterial,
+  Ray,
   Raycaster,
   Vector2,
   type Material,
   type Object3D,
 } from 'three';
 import type { PartDef, PhoneModel } from '../core/types';
+import { getGeometryBVH, intersectAABB } from './bvh';
 import type { Stage } from './stage';
 import { easeOut } from './tween';
 
@@ -26,6 +30,8 @@ interface PartView {
   def: PartDef;
   obj: Object3D;
   mats: MatState[];
+  /** Pickable (non-overlay) meshes owned by this part (not by nested child parts). */
+  meshes: Mesh[];
   /** Extra-visual objects owned by this part (not by nested child parts). */
   extras: Object3D[];
   /** Removal progress 0 (installed) .. 1 (fully out and hidden). */
@@ -53,6 +59,8 @@ export class PhoneViewer {
   readonly root = new Group();
   private views = new Map<string, PartView>();
   private raycaster = new Raycaster();
+  private readonly invMatrix = new Matrix4();
+  private readonly localRay = new Ray();
 
   explode = 0;
   xray = false;
@@ -80,7 +88,7 @@ export class PhoneViewer {
       const obj = objs.get(def.id);
       if (!obj) throw new Error(`no geometry for ${def.id}`);
       obj.userData.partId = def.id;
-      this.views.set(def.id, { def, obj, mats: [], extras: [], out: 0, opacity: 1 });
+      this.views.set(def.id, { def, obj, mats: [], meshes: [], extras: [], out: 0, opacity: 1 });
     }
     for (const v of this.views.values()) {
       const parent = v.def.parent ? this.views.get(v.def.parent)!.obj : this.root;
@@ -94,12 +102,15 @@ export class PhoneViewer {
 
   private collect(v: PartView): void {
     const seen = new Set<Material>();
-    const walk = (o: Object3D) => {
+    const walk = (o: Object3D, inOverlay: boolean) => {
       if (o !== v.obj && o.userData.partId) return; // nested child part
       if (o.userData.extra) v.extras.push(o);
+      const overlay = inOverlay || !!o.userData.overlay;
       if (o.userData.overlay) o.raycast = () => {};
       if ((o as Mesh).isMesh) {
-        const mats = ([] as Material[]).concat((o as Mesh).material);
+        const mesh = o as Mesh;
+        if (!overlay) v.meshes.push(mesh);
+        const mats = ([] as Material[]).concat(mesh.material);
         for (const m of mats) {
           if (seen.has(m)) continue;
           seen.add(m);
@@ -111,9 +122,9 @@ export class PhoneViewer {
           v.mats.push(st);
         }
       }
-      for (const c of o.children) walk(c);
+      for (const c of o.children) walk(c, overlay);
     };
-    walk(v.obj);
+    walk(v.obj, false);
   }
 
   setOut(id: string, k: number): void {
@@ -246,24 +257,84 @@ export class PhoneViewer {
     return out;
   }
 
+  private isMeshVisible(mesh: Mesh, partRoot: Object3D): boolean {
+    let o: Object3D | null = mesh;
+    while (o) {
+      if (!o.visible) return false;
+      if (o === partRoot) break;
+      o = o.parent;
+    }
+    return true;
+  }
+
   /** Part id under a normalised device coordinate, ignoring hidden and ghosted parts. */
   pick(ndc: Vector2): string | null {
+    if (!this.root.visible) return null;
+    this.root.updateMatrixWorld();
     this.raycaster.setFromCamera(ndc, this.stage.camera);
-    const hits = this.raycaster.intersectObject(this.root, true);
-    for (const h of hits) {
-      let o: Object3D | null = h.object;
-      let visible = true;
-      let id: string | null = null;
-      while (o) {
-        if (!o.visible) visible = false;
-        if (!id && o.userData.partId) id = o.userData.partId;
-        o = o.parent;
+    const worldRay = this.raycaster.ray;
+    const rayNear = this.raycaster.near;
+    const rayFar = this.raycaster.far;
+    let bestDist = rayFar;
+    let bestId: string | null = null;
+
+    for (const v of this.views.values()) {
+      if (v.opacity < 0.3 || !v.obj.visible) continue;
+      if (v.def.parent && !this.views.get(v.def.parent)!.obj.visible) continue;
+
+      for (const mesh of v.meshes) {
+        if (!this.isMeshVisible(mesh, v.obj)) continue;
+        const geo = mesh.geometry;
+        if (!geo.boundingBox) geo.computeBoundingBox();
+        const box = geo.boundingBox;
+        if (!box || box.isEmpty()) continue;
+
+        const mw = mesh.matrixWorld;
+        if (mw.determinant() === 0) continue;
+        this.invMatrix.copy(mw).invert();
+        this.localRay.copy(worldRay).applyMatrix4(this.invMatrix);
+
+        const ld = this.localRay.direction;
+        const e = mw.elements;
+        const wx = e[0] * ld.x + e[4] * ld.y + e[8] * ld.z;
+        const wy = e[1] * ld.x + e[5] * ld.y + e[9] * ld.z;
+        const wz = e[2] * ld.x + e[6] * ld.y + e[10] * ld.z;
+        const scale = Math.hypot(wx, wy, wz);
+        if (scale === 0) continue;
+
+        const maxLocalT = bestDist / scale;
+        const lo = this.localRay.origin;
+        const boxT = intersectAABB(
+          box.min.x,
+          box.min.y,
+          box.min.z,
+          box.max.x,
+          box.max.y,
+          box.max.z,
+          lo.x,
+          lo.y,
+          lo.z,
+          ld.x,
+          ld.y,
+          ld.z,
+          1 / ld.x,
+          1 / ld.y,
+          1 / ld.z,
+          maxLocalT,
+        );
+        if (boxT >= maxLocalT) continue;
+
+        const mat = mesh.material;
+        const side = Array.isArray(mat) ? (mat[0]?.side ?? FrontSide) : mat.side;
+        const t = getGeometryBVH(geo).raycast(this.localRay, side, rayNear / scale, maxLocalT);
+        if (t < maxLocalT) {
+          bestDist = t * scale;
+          bestId = v.def.id;
+        }
       }
-      if (!visible || !id) continue;
-      if ((this.views.get(id)?.opacity ?? 0) < 0.3) continue;
-      return id;
     }
-    return null;
+
+    return bestId;
   }
 
   /** World-space bounds of a part, excluding decorative overlays. */

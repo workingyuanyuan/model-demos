@@ -41,10 +41,16 @@ export class App {
   private selected: string | null = null;
   /** What the info panel last showed, so it scrolls back to the top only when the subject changes. */
   private infoShown: string | null | undefined;
+  private infoKey = '';
   private returnPose: Pose | null = null;
   private guideCaption = '';
   private touchedAnything = false;
   private mobileTab: 'parts' | 'info' | null = null;
+  private lastMobileTab: 'parts' | 'info' | null | undefined;
+  private canvasRect: DOMRect | null = null;
+  private lastTooltipKey = '';
+  private lastCursor = '';
+  private tooltipVisible = false;
   private reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   private el!: {
@@ -81,8 +87,14 @@ export class App {
     this.viewer.hints = new Set(model.parts.filter((p) => this.assembly.canRemove(p.id)).map((p) => p.id));
     this.bindPointer();
     this.bindKeys();
-    new ResizeObserver(() => this.updateInsets()).observe(this.el.root);
+    const onResize = () => {
+      this.canvasRect = this.stage.renderer.domElement.getBoundingClientRect();
+      this.updateInsets();
+    };
+    new ResizeObserver(onResize).observe(this.el.root);
+    window.addEventListener('resize', onResize);
     this.renderAll();
+    this.updateInsets();
   }
 
   // ---------------------------------------------------------------- DOM
@@ -194,17 +206,20 @@ export class App {
   }
 
   private renderTabs(): void {
+    if (this.lastMobileTab === this.mobileTab) return;
+    const initial = this.lastMobileTab === undefined;
+    this.lastMobileTab = this.mobileTab;
     this.el.root.dataset.tab = this.mobileTab ?? '';
     this.el.tabs.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) =>
       b.classList.toggle('active', b.dataset.tab === this.mobileTab),
     );
-    this.updateInsets();
+    if (!initial && this.isMobile()) this.updateInsets();
   }
 
   private updateInsets(): void {
     const r = this.el.root.getBoundingClientRect();
     const tb = this.el.toolbar.getBoundingClientRect();
-    if (this.isMobile()) {
+    if (r.width < 960) {
       const sheet = this.mobileTab ? (this.el.root.querySelector(`[data-pane="${this.mobileTab}"]`) as HTMLElement) : null;
       const bottom = sheet ? r.bottom - sheet.getBoundingClientRect().top : r.bottom - tb.top;
       this.stage?.setInsets(0, 0, Math.max(0, bottom - 40));
@@ -320,28 +335,34 @@ export class App {
     const id = this.selected;
     const panel = this.el.info;
     const changed = this.infoShown !== id;
-    this.infoShown = id;
     if (!id) {
+      if (this.infoKey === 'overview') return;
+      this.infoKey = 'overview';
+      this.infoShown = null;
       panel.innerHTML = this.renderOverview();
       this.bindGoto(panel);
       if (changed) panel.scrollTop = 0;
-      this.updateInsets();
       return;
     }
     const d = this.def(id);
     const st = this.status(id);
     const focusOn = this.viewer.focus === id || this.viewer.inspect === id;
+    const canFocus = this.assembly.isInstalled(id) || d.removable;
+    const extraOn = d.extra ? this.viewer.extrasOn.has(id) : false;
+    const key = `${id}|${st.kind}|${st.text}|${focusOn ? 1 : 0}|${canFocus ? 1 : 0}|${extraOn ? 1 : 0}`;
+    if (this.infoKey === key) return;
+    this.infoKey = key;
+    this.infoShown = id;
     const btns: string[] = [];
     if (d.removable) {
       if (st.kind === 'ok') btns.push(`<button class="primary act" data-act="remove">拆下</button>`);
       if (st.kind === 'lock') btns.push(`<button class="primary act" data-act="through">幫我拆到這裡</button>`);
       if (st.kind === 'gone') btns.push(`<button class="primary act" data-act="install">裝回去</button>`);
     }
-    if (this.assembly.isInstalled(id) || d.removable)
+    if (canFocus)
       btns.push(`<button class="act" data-act="focus">${focusOn ? icon.close + '離開特寫' : icon.zoom + '特寫'}</button>`);
     if (d.extra) {
-      const on = this.viewer.extrasOn.has(id);
-      btns.push(`<button class="act extra" data-act="extra" aria-pressed="${on}">${EXTRA_LABEL[d.extra][on ? 1 : 0]}</button>`);
+      btns.push(`<button class="act extra" data-act="extra" aria-pressed="${extraOn}">${EXTRA_LABEL[d.extra][extraOn ? 1 : 0]}</button>`);
     }
     const t = (s?: { t: string }) =>
       s ? `<a class="ts" href="${this.model.source.url}?t=${toSeconds(s.t)}" target="_blank" rel="noopener" title="在影片中查看">${icon.play}${s.t}</a>` : '';
@@ -372,7 +393,6 @@ export class App {
     panel.querySelector('.close')!.addEventListener('click', () => this.select(null));
     panel.querySelectorAll<HTMLButtonElement>('.act').forEach((b) => b.addEventListener('click', () => this.action(b.dataset.act!, id)));
     this.bindGoto(panel);
-    this.updateInsets();
   }
 
   private renderToolbar(): void {
@@ -611,7 +631,10 @@ export class App {
     let down: { x: number; y: number; t: number } | null = null;
     let lastTap = { id: '', t: 0 };
     const toNdc = (e: PointerEvent | MouseEvent) => {
-      const r = canvas.getBoundingClientRect();
+      let r = this.canvasRect;
+      if (!r || r.width === 0 || r.height === 0) {
+        r = this.canvasRect = canvas.getBoundingClientRect();
+      }
       ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
       return ndc;
     };
@@ -662,7 +685,9 @@ export class App {
         this.viewer.hover = null;
         this.viewer.refresh();
       }
-      canvas.style.cursor = '';
+      if (this.lastCursor !== '') {
+        canvas.style.cursor = this.lastCursor = '';
+      }
       this.hideTooltip();
       return;
     }
@@ -673,15 +698,26 @@ export class App {
       this.viewer.hover = hover;
       this.viewer.refresh();
     }
-    canvas.style.cursor = 'pointer';
+    if (this.lastCursor !== 'pointer') {
+      canvas.style.cursor = this.lastCursor = 'pointer';
+    }
     const tip = this.el.tooltip;
-    tip.innerHTML = `<b>${esc(d.name)}</b><span class="${st.kind}">${st.kind === 'lock' ? icon.lock : ''}${esc(st.text)}</span>`;
+    const tipKey = `${id}:${st.kind}:${st.text}`;
+    if (tipKey !== this.lastTooltipKey) {
+      this.lastTooltipKey = tipKey;
+      tip.innerHTML = `<b>${esc(d.name)}</b><span class="${st.kind}">${st.kind === 'lock' ? icon.lock : ''}${esc(st.text)}</span>`;
+    }
     tip.style.transform = `translate(${x + 16}px, ${y + 14}px)`;
-    tip.classList.add('show');
+    if (!this.tooltipVisible) {
+      tip.classList.add('show');
+      this.tooltipVisible = true;
+    }
   }
 
   private hideTooltip(): void {
+    if (!this.tooltipVisible) return;
     this.el.tooltip.classList.remove('show');
+    this.tooltipVisible = false;
   }
 
   private bindKeys(): void {
